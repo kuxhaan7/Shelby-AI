@@ -230,8 +230,7 @@ terraform state show 'module.tenant["acme"].google_cloud_run_v2_service.tenant'
 
 - Wire Shelby's own tool loop to `terraform_plan` / `terraform_apply` so
   the agent can propose infra changes for human approval.
-- Per-tenant data-access policies inside the app: scope RAG queries and
-  memory reads by `SHELBY_TENANT_ID` (already plumbed as an env var), and
+- Per-tenant data-access policies inside the app: scope memory reads by `SHELBY_TENANT_ID` (already plumbed as an env var), and
   write an audit log per tenant.
 
 See `docs/GCP_MIGRATION.md` for the sequencing.

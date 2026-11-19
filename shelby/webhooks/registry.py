@@ -1,15 +1,9 @@
 """Persistent registry of incoming webhooks.
 
-A webhook is a name bound to a saved skill and a shared secret. An external
-service (GitHub, a cron host, a form backend, anything that can send an HTTP
-POST) hits `POST /webhooks/<name>` with that secret, and Shelby runs the
-bound skill with the request body as its keyword arguments.
-
-Registered entirely at runtime, through the create_webhook tool or the
-`/webhooks` REST endpoint — nothing is declared through environment
-variables, since each webhook is user data, not deployment config. Entries
-persist to a JSON file under SHELBY_DATA_DIR so they survive restarts when a
-volume is mounted.
+A webhook is a name bound to a saved skill and a shared secret. An outside service
+POSTs to /webhooks/<name> with the secret and Shelby runs the skill with the request
+body as its keyword arguments. Entries are user data, registered at runtime through the
+owner-only /webhooks API, and persisted as JSON under SHELBY_DATA_DIR.
 """
 
 from __future__ import annotations
@@ -64,10 +58,8 @@ def create(
     if skill_registry is not None and not skill_registry.exists(skill_name):
         return {"ok": False, "error": f"No skill named '{skill_name}'. Save it first with learn_skill."}
 
-    hooks = _load()
     secret = (secret or "").strip() or secrets.token_urlsafe(24)
-    hooks[name] = {"skill": skill_name, "secret": secret}
-    _save(hooks)
+    _save({**_load(), name: {"skill": skill_name, "secret": secret}})
     return {"ok": True, "name": name, "secret": secret}
 
 
@@ -84,8 +76,7 @@ def remove(name: str) -> dict[str, Any]:
 
 def list_webhooks() -> list[dict[str, Any]]:
     """Structured view of every registered webhook (secrets never included)."""
-    hooks = _load()
-    return [{"name": name, "skill": h.get("skill", "")} for name, h in sorted(hooks.items())]
+    return [{"name": name, "skill": h.get("skill", "")} for name, h in sorted(_load().items())]
 
 
 def get(name: str) -> dict[str, Any] | None:
@@ -96,6 +87,4 @@ def get(name: str) -> dict[str, Any] | None:
 def verify(name: str, provided_secret: str) -> bool:
     """Constant-time check that *provided_secret* matches the stored one."""
     hook = get(name)
-    if not hook:
-        return False
-    return hmac.compare_digest(hook.get("secret", ""), provided_secret or "")
+    return bool(hook) and hmac.compare_digest(hook.get("secret", ""), provided_secret or "")

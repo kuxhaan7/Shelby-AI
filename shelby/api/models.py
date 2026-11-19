@@ -12,26 +12,18 @@ class Message(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    messages: list[Message]
+    messages: list[Message] = Field(min_length=1)
     stream: bool = False
-
-
-class FileRef(BaseModel):
-    name: str
-    url: str
 
 
 class ChatResponse(BaseModel):
     reply: str
     model: str
-    files: list[FileRef] = []
 
 
-class McpConnectRequest(BaseModel):
-    name: str
-    url: str
-    token: str | None = None
-    allowed_tools: list[str] | None = None
+class TTSRequest(BaseModel):
+    text: str
+
 
 
 class WebhookCreateRequest(BaseModel):
@@ -40,26 +32,3 @@ class WebhookCreateRequest(BaseModel):
     secret: str | None = None
 
 
-class IngestRequest(BaseModel):
-    text: str
-    source: str = "api"
-
-
-class IngestResponse(BaseModel):
-    chunks_added: int
-    total_docs: int
-
-
-class SearchRequest(BaseModel):
-    query: str
-    n_results: int = Field(default=3, ge=1, le=20)
-
-
-class SearchResult(BaseModel):
-    text: str
-    source: str
-    score: float
-
-
-class SearchResponse(BaseModel):
-    results: list[SearchResult]

@@ -121,27 +121,6 @@ body {
 @keyframes bob { 0%,100% { opacity: .35; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
 .tlabel { font-size: 13px; color: var(--muted); }
 
-/* ── Card (scorecard / file report) ─────────────────────────── */
-.card { max-width: min(92%, 640px); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; background: var(--surface); }
-.card .ct { font-family: var(--display); font-weight: 600; font-size: 13px; letter-spacing: .8px; }
-.card .cs { font-size: 12px; color: var(--muted); margin: 5px 0 16px; }
-.ov { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
-.ovn { font-family: var(--display); font-size: 24px; font-weight: 700; }
-.ovn .f { color: var(--faint); } .ovn .a { color: var(--muted); margin: 0 8px; font-size: .8em; } .ovn .t { color: var(--accent); }
-.delta { font-size: 11px; letter-spacing: .5px; color: var(--ok); border: 1px solid var(--border); padding: 3px 9px; border-radius: 6px; }
-.row { display: grid; grid-template-columns: 108px 1fr 34px; align-items: center; gap: 12px; margin: 9px 0; }
-.dim { font-size: 12px; color: var(--muted); }
-.track { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
-.fill { height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width 1s cubic-bezier(.2,.8,.2,1); }
-.rv { font-size: 12px; text-align: right; color: var(--fg); }
-.defs { margin-top: 13px; font-size: 12px; color: var(--muted); list-style: none; }
-.defs li { margin: 5px 0; padding-left: 16px; position: relative; }
-.defs li::before { content: "—"; position: absolute; left: 0; color: var(--faint); }
-.foot { margin-top: 15px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 13px; }
-.foot b { color: var(--fg); }
-.kv { display: flex; gap: 22px; flex-wrap: wrap; margin: 6px 0 14px; }
-.kv div { font-size: 12px; color: var(--muted); } .kv span { display: block; color: var(--fg); font-family: var(--display); font-size: 17px; margin-bottom: 2px; }
-
 /* ── Input bar ──────────────────────────────────────────────── */
 .inbar { display: flex; align-items: flex-end; gap: 8px; padding: 12px 18px;
   border: 1px solid var(--border); border-radius: 16px; margin: 0 18px 8px; background: var(--surface); transition: border-color .14s; }
@@ -160,11 +139,6 @@ body {
 #send:hover { filter: brightness(1.05); color: var(--accent-fg); background: var(--accent); }
 #send:disabled { opacity: .4; cursor: not-allowed; }
 .dl-wrap { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.dl-chip { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; font-family: var(--mono);
-  font-size: 12.5px; color: var(--fg); border: 1px solid var(--border); background: var(--surface);
-  padding: 7px 12px; border-radius: 9px; transition: all .14s; }
-.dl-chip:hover { border-color: var(--faint); }
-.dl-chip svg { width: 15px; height: 15px; color: var(--muted); }
 .hint { text-align: center; font-size: 11px; color: var(--faint); padding: 0 16px 10px; flex-shrink: 0; }
 
 /* ── Welcome action buttons ────────────────────────────────────── */
@@ -186,13 +160,6 @@ body {
 .speak svg { width: 12px; height: 12px; }
 #speak-btn.on { color: var(--accent); border-color: var(--accent); }
 
-/* ── DB FIX dropdown menu ──────────────────────────────────────── */
-.db-fix-menu { position: fixed; top: 60px; right: 16px; z-index: 100; display: flex; flex-direction: column;
-  gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 4px 12px rgba(0,0,0,.15);
-  padding: 6px; min-width: 120px; }
-.db-fix-item { background: transparent; border: none; color: var(--fg); padding: 8px 12px; font-family: var(--mono);
-  font-size: 13px; cursor: pointer; border-radius: 6px; transition: all .14s; text-align: left; }
-.db-fix-item:hover { background: var(--user-bubble); }
 
 /* ── Image attachments ──────────────────────────────────────── */
 .inbar-wrap { margin: 0 18px 8px; }
@@ -227,29 +194,6 @@ body {
   cursor: pointer; font-family: var(--mono); transition: all .14s; }
 .modal-x:hover { color: var(--fg); border-color: var(--faint); }
 .modal-sub { font-size: 12.5px; color: var(--muted); margin: 10px 0 18px; line-height: 1.6; }
-.mcp-list { display: flex; flex-direction: column; gap: 9px; margin-bottom: 18px; }
-.mcp-empty { font-size: 12.5px; color: var(--muted); padding: 14px; text-align: center; border: 1px dashed var(--border); border-radius: 10px; }
-.mcp-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
-.mcp-item .mi-main { flex: 1; min-width: 0; }
-.mcp-item .mi-name { font-family: var(--display); font-weight: 600; font-size: 13px; letter-spacing: .5px; }
-.mcp-item .mi-url { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
-.mcp-item .mi-tags { display: flex; gap: 6px; margin-top: 6px; }
-.mcp-tag { font-size: 10px; letter-spacing: .3px; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--border); color: var(--muted); }
-.mcp-tag.on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
-.mcp-tag.env { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
-.mi-del { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 8px; padding: 6px 11px;
-  font-family: var(--mono); font-size: 11px; cursor: pointer; flex-shrink: 0; transition: all .14s; }
-.mi-del:hover:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
-.mi-del:disabled { opacity: .4; cursor: not-allowed; }
-.mcp-form { border-top: 1px solid var(--border); padding-top: 18px; }
-.mcp-fields { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 13px; }
-.mcp-in { flex: 1 1 150px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; color: var(--fg);
-  font-family: var(--mono); font-size: 16px; padding: 10px 12px; outline: none; transition: border-color .14s; }
-.mcp-in.wide { flex-basis: 100%; }
-.mcp-in:focus { border-color: var(--faint); }
-.mcp-in::placeholder { color: var(--faint); }
-.mcp-msg { font-size: 12px; margin-top: 11px; min-height: 15px; }
-.mcp-msg.ok { color: var(--ok); } .mcp-msg.err { color: var(--danger); }
 
 /* ── Admin panel ────────────────────────────────────────────── */
 .modal-card.wide { width: min(880px, 100%); max-height: 88vh; display: flex; flex-direction: column; }
@@ -272,19 +216,7 @@ body {
 .admin-row .ar-v { color: var(--muted); }
 .admin-row .ar-v.trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .admin-row .ar-meta { font-size: 10.5px; color: var(--faint); flex-shrink: 0; }
-.admin-stats { display: flex; flex-wrap: wrap; gap: 22px; margin-bottom: 4px; }
-.admin-stats div { font-size: 11px; color: var(--muted); }
-.admin-stats span { display: block; font-family: var(--display); font-size: 19px; color: var(--fg); margin-bottom: 2px; }
 .admin-empty { font-size: 12px; color: var(--muted); padding: 10px 12px; border: 1px dashed var(--border); border-radius: 9px; }
-.graph-wrap { position: relative; height: min(60vh, 520px); border: 1px solid var(--border); border-radius: 12px;
-  overflow: hidden; background: var(--surface); }
-#admin-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-#admin-canvas.dragging { cursor: grabbing; }
-.graph-tip { position: absolute; pointer-events: none; max-width: 380px; max-height: 340px; overflow-y: auto; background: var(--bg); border: 1px solid var(--border);
-  border-radius: 8px; padding: 8px 10px; font-size: 11.5px; line-height: 1.5; box-shadow: 0 8px 24px rgba(0,0,0,.18);
-  opacity: 0; transition: opacity .1s; z-index: 2; word-wrap: break-word; white-space: pre-wrap; }
-.graph-tip .gt-src { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .5px; margin-top: 3px; }
-.graph-hint { font-size: 10.5px; color: var(--faint); margin-top: 8px; text-align: center; }
 
 @media (max-width: 640px) {
   .header { padding: 0 12px; height: 54px; }
@@ -296,14 +228,10 @@ body {
   .icon-btn { width: 40px; height: 40px; }
   .chat { padding: 22px 14px; gap: 18px; }
   .bubble { max-width: 100%; font-size: 14px; }
-  .card { max-width: 100%; }
   .inbar { margin: 0 10px 6px; padding: 9px 10px; }
   .hint { font-size: 10px; }
   .modal-card { padding: 18px 16px; border-radius: 14px; }
-  .row { grid-template-columns: 92px 1fr 30px; gap: 9px; }
   .modal-card.wide { max-height: 92vh; }
-  .graph-wrap { height: 46vh; }
-  .admin-stats { gap: 14px; }
 }
 /* Very narrow phones: keep the two key actions, drop the least-used label. */
 @media (max-width: 430px) {
@@ -332,10 +260,7 @@ body {
     </div>
     <div class="hbtns">
       <button id="speak-btn" class="hbtn label" title="Auto-speak Shelby's replies"><span class="full">Speak: off</span><span class="short">Speak</span></button>
-      <button id="graph-btn" class="hbtn label"><span class="full">Memory</span><span class="short">Mem</span></button>
       <button id="admin-btn" class="hbtn label">Admin</button>
-      <button id="mcp-btn" class="hbtn label"><span class="full">Connectors</span><span class="short">Connect</span></button>
-      <button id="demo-btn" class="hbtn label primary"><span class="full">DB FIX</span><span class="short">DB FIX</span></button>
       <button id="clear-btn" class="hbtn label">Clear</button>
       <button id="theme-btn" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">
         <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -349,8 +274,8 @@ body {
   <div class="inbar-wrap">
     <div id="attach-tray" class="attach-tray"></div>
     <div class="inbar">
-      <input type="file" id="file-input" accept="image/png,image/jpeg,image/gif,image/webp,.csv,.gz,text/csv,application/gzip" multiple hidden>
-      <button id="file-btn" class="iobtn" title="Attach an image, or a CSV to inspect">
+      <input type="file" id="file-input" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+      <button id="file-btn" class="iobtn" title="Attach an image">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
       </button>
       <button id="mic-btn" class="iobtn" title="Record voice">
@@ -367,29 +292,6 @@ body {
 
 <div id="dropzone" class="dropzone" hidden><div>Drop image to attach</div></div>
 
-<!-- ── Connectors modal ─────────────────────────────────────────── -->
-<div id="mcp-modal" class="modal" hidden>
-  <div class="modal-card">
-    <div class="modal-head">
-      <div class="modal-title">Connectors</div>
-      <button id="mcp-close" class="modal-x" aria-label="Close">✕</button>
-    </div>
-    <div class="modal-sub">Connect Shelby to any external service by its MCP server URL — like adding a connector in Claude. Its tools become available on the next message.</div>
-
-    <div id="mcp-list" class="mcp-list"><div class="mcp-empty">loading…</div></div>
-
-    <form id="mcp-form" class="mcp-form">
-      <div class="mcp-fields">
-        <input id="mcp-name" class="mcp-in" placeholder="name (e.g. notion)" autocomplete="off" required>
-        <input id="mcp-url" class="mcp-in wide" placeholder="https://mcp.example.com/mcp" autocomplete="off" required>
-        <input id="mcp-token" class="mcp-in" type="password" placeholder="token (optional)" autocomplete="off">
-      </div>
-      <button type="submit" id="mcp-add" class="hbtn primary">Connect</button>
-      <div id="mcp-msg" class="mcp-msg"></div>
-    </form>
-  </div>
-</div>
-
 <!-- ── Admin panel ───────────────────────────────────────────────── -->
 <div id="admin-modal" class="modal" hidden>
   <div class="modal-card wide">
@@ -397,19 +299,8 @@ body {
       <div class="modal-title">Admin</div>
       <button id="admin-close" class="modal-x" aria-label="Close">✕</button>
     </div>
-    <div class="admin-tabs">
-      <button class="admin-tab active" data-view="overview">Overview</button>
-      <button class="admin-tab" data-view="graph">Memory graph</button>
-    </div>
     <div class="admin-body">
       <div id="admin-view-overview" class="admin-view"></div>
-      <div id="admin-view-graph" class="admin-view" hidden>
-        <div class="graph-wrap">
-          <canvas id="admin-canvas"></canvas>
-          <div id="graph-tip" class="graph-tip"></div>
-        </div>
-        <div class="graph-hint">Drag to pan · scroll to zoom · drag a node to move it · hover for detail</div>
-      </div>
     </div>
   </div>
 </div>
@@ -443,7 +334,7 @@ document.getElementById('theme-btn').onclick=()=>{
 };
 
 const WELCOME = [
-  "**Shelby** — a Claude-powered field agent with live web access, persistent memory, a dynamic skill system, and a data-quality repair loop.",
+  "**Shelby** — a Claude-powered field agent with live web access, persistent memory, and a dynamic skill system.",
   "",
   "Ask me anything, paste an image, or speak your query.",
 ].join("\n");
@@ -502,17 +393,6 @@ function think(label){
   chat.appendChild(w); sb(); return w;
 }
 const unthink=()=>document.getElementById('think')?.remove();
-function attachFiles(msgEl,files){
-  if(!files||!files.length||!msgEl)return;
-  const bubble=msgEl.querySelector('.bubble'); if(!bubble)return;
-  const wrap=document.createElement('div'); wrap.className='dl-wrap';
-  for(const f of files){
-    const a=document.createElement('a'); a.className='dl-chip'; a.href=f.url; a.download=f.name;
-    a.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>${esc(f.name)}</span>`;
-    wrap.appendChild(a);
-  }
-  bubble.appendChild(wrap); sb();
-}
 
 /* ── Image attachments ──────────────────────────────────────── */
 const MAX_IMAGE_BYTES=5*1024*1024;      // Claude's per-image cap
@@ -597,68 +477,21 @@ async function send(){
     const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:history,stream:false})});
     clearTimeout(slow); unthink();
     if(!r.ok){const x=await r.text().catch(()=>r.statusText);throw new Error(`${r.status} ${x.slice(0,180)}`);}
-    const d=await r.json(); const wr=add('shelby',md(d.reply),`model: ${d.model}`); attachFiles(wr,d.files); history.push({role:'assistant',content:d.reply});
+    const d=await r.json(); const wr=add('shelby',md(d.reply),`model: ${d.model}`); history.push({role:'assistant',content:d.reply});
   }catch(e){clearTimeout(slow);unthink();add('shelby',`<strong>Error</strong><br>${esc(String(e))}`);}
   finally{loading=false;setBusy(false);input.focus();}
 }
 function setBusy(b){sendBtn.disabled=b;}
 
-/* ── Data-QC demo ───────────────────────────────────────────── */
-async function demo(){
-  if(loading)return; loading=true; setBusy(true); document.getElementById('demo-btn').disabled=true;
-  add('user','run data-qc demo');
-  think('inspect → repair → score');
-  try{
-    const r=await fetch('/demo/dataquality'); unthink();
-    if(!r.ok)throw new Error(`${r.status}`);
-    scorecard(await r.json());
-  }catch(e){unthink();add('shelby',`<strong>Demo failed</strong><br>${esc(String(e))}`);}
-  finally{loading=false;setBusy(false);document.getElementById('demo-btn').disabled=false;}
-}
-function scorecard(d){
-  const dims=Object.keys(d.after.dimensions), delta=(d.after.overall-d.before.overall).toFixed(1);
-  const rows=dims.map(k=>`<div class="row"><div class="dim">${k.replace('_',' ')}</div><div class="track"><div class="fill" data-to="${d.after.dimensions[k]}"></div></div><div class="rv">${d.after.dimensions[k].toFixed(0)}</div></div>`).join('');
-  const defs=(d.defects||[]).slice(0,4).map(x=>`<li>${esc(x)}</li>`).join('');
-  const w=document.createElement('div'); w.className='msg shelby';
-  w.innerHTML=`<div class="who">Shelby</div><div class="bubble card">
-    <div class="ct">Data-quality FDE loop</div>
-    <div class="cs">two broken source exports (customers × orders) — inspected, repaired, scored</div>
-    <div class="ov"><div class="ovn"><span class="f">${d.before.overall.toFixed(1)}</span><span class="a">→</span><span class="t">${d.after.overall.toFixed(1)}</span></div><div class="delta">+${delta} pts</div></div>
-    ${rows}<ul class="defs">${defs}</ul>
-    <div class="foot">auto-repaired; <b>${d.quarantined}</b> unrecoverable rows quarantined for review — not silently dropped.</div></div>`;
-  chat.appendChild(w); sb(); spring(w);
-  requestAnimationFrame(()=>setTimeout(()=>w.querySelectorAll('.fill').forEach(f=>{f.style.width=f.dataset.to+'%';}),90));
-}
-
-/* ── File input: images attach to chat, CSVs go to the profiler ─ */
+/* ── File input: images attach to chat ─ */
 const fileInput=document.getElementById('file-input');
 document.getElementById('file-btn').onclick=()=>fileInput.click();
 fileInput.onchange=async()=>{
   const files=[...fileInput.files]; fileInput.value='';
   if(!files.length)return;
   const images=files.filter(f=>OK_IMAGE_TYPES.includes(f.type));
-  const others=files.filter(f=>!OK_IMAGE_TYPES.includes(f.type));
   if(images.length)await addImages(images);
-  for(const f of others)await inspectCsv(f);
 };
-
-async function inspectCsv(f){
-  // Wait rather than silently drop the file if something else is mid-flight
-  // (e.g. an image was attached in the same batch).
-  for(let i=0;i<100 && loading;i++)await new Promise(r=>setTimeout(r,100));
-  if(loading)return;
-  loading=true; setBusy(true);
-  add('user',`uploaded: ${f.name}`);
-  think(`profiling ${esc(f.name)}`);
-  try{
-    const fd=new FormData(); fd.append('file',f);
-    const r=await fetch('/inspect/upload',{method:'POST',body:fd}); unthink();
-    const d=await r.json();
-    if(d.error){add('shelby',`<strong>${esc(d.error)}</strong>`);}
-    else fileReport(d);
-  }catch(e){unthink();add('shelby',`<strong>Upload failed</strong><br>${esc(String(e))}`);}
-  finally{loading=false;setBusy(false);}
-}
 
 /* Paste an image straight into the composer, like Claude. */
 document.addEventListener('paste',e=>{
@@ -682,23 +515,8 @@ document.addEventListener('drop',e=>{
   e.preventDefault(); dragDepth=0; dropzone.hidden=true;
   const files=[...(e.dataTransfer?.files||[])];
   const images=files.filter(f=>OK_IMAGE_TYPES.includes(f.type));
-  const others=files.filter(f=>!OK_IMAGE_TYPES.includes(f.type));
   if(images.length)addImages(images);
-  others.forEach(f=>inspectCsv(f));
 });
-function fileReport(d){
-  const s=d.scores, rows=[['completeness',s.completeness],['uniqueness',s.uniqueness]].map(([k,v])=>`<div class="row"><div class="dim">${k}</div><div class="track"><div class="fill" data-to="${v}"></div></div><div class="rv">${v.toFixed(0)}</div></div>`).join('');
-  const issues=(d.issues||[]).map(x=>`<li>${esc(x)}</li>`).join('')||'<li>no obvious defects</li>';
-  const w=document.createElement('div'); w.className='msg shelby';
-  w.innerHTML=`<div class="who">Shelby</div><div class="bubble card">
-    <div class="ct">CSV inspection · ${esc(d.filename)}</div>
-    <div class="cs">generic data-quality profile of your uploaded file</div>
-    <div class="kv"><div><span>${d.rows.toLocaleString()}</span>rows</div><div><span>${d.columns.length}</span>columns</div><div><span>${d.duplicate_rows}</span>dupes</div><div><span>${d.missing_cells.toLocaleString()}</span>missing</div></div>
-    ${rows}<ul class="defs">${issues}</ul>
-    <div class="foot">quality score: <b>${s.overall.toFixed(1)}</b> / 100 — ask me to repair it or explain any issue.</div></div>`;
-  chat.appendChild(w); sb(); spring(w);
-  requestAnimationFrame(()=>setTimeout(()=>w.querySelectorAll('.fill').forEach(f=>{f.style.width=f.dataset.to+'%';}),90));
-}
 
 /* ── Voice output (TTS) ─────────────────────────────────────── */
 let autoSpeak = localStorage.getItem('shelby-autospeak') === '1';
@@ -774,70 +592,9 @@ micBtn.onclick=async()=>{
   }catch(e){add('shelby',`<strong>Mic access denied</strong><br>${esc(String(e))}`);}
 }
 
-/* ── Connectors (MCP) ───────────────────────────────────────── */
-const mcpModal=document.getElementById('mcp-modal');
-const mcpList=document.getElementById('mcp-list');
-const mcpMsg=document.getElementById('mcp-msg');
-function mcpSetMsg(t,ok){mcpMsg.textContent=t||'';mcpMsg.className='mcp-msg'+(t?(ok?' ok':' err'):'');}
-async function mcpLoad(){
-  mcpList.innerHTML='<div class="mcp-empty">loading…</div>';
-  try{
-    const r=await fetch('/mcp'); const d=await r.json(); const servers=d.servers||[];
-    if(!servers.length){mcpList.innerHTML='<div class="mcp-empty">no services connected yet — add one below</div>';return;}
-    mcpList.innerHTML='';
-    for(const s of servers){
-      const isEnv=s.source==='environment';
-      const el=document.createElement('div'); el.className='mcp-item';
-      el.innerHTML=`<div class="mi-main">
-          <div class="mi-name">${esc(s.name)}</div>
-          <div class="mi-url">${esc(s.url)}</div>
-          <div class="mi-tags">
-            <span class="mcp-tag ${s.authenticated?'on':''}">${s.authenticated?'authenticated':'no-auth'}</span>
-            <span class="mcp-tag ${isEnv?'env':''}">${esc(s.source)}</span>
-          </div>
-        </div>
-        <button class="mi-del" ${isEnv?'disabled title="set via environment — remove it there"':''}>${isEnv?'locked':'remove'}</button>`;
-      if(!isEnv){el.querySelector('.mi-del').onclick=()=>mcpRemove(s.name);}
-      mcpList.appendChild(el);
-    }
-  }catch(e){mcpList.innerHTML=`<div class="mcp-empty">could not load: ${esc(String(e))}</div>`;}
-}
-async function mcpRemove(name){
-  mcpSetMsg('');
-  try{
-    const r=await fetch('/mcp/'+encodeURIComponent(name),{method:'DELETE'});
-    if(!r.ok){const x=await r.json().catch(()=>({}));throw new Error(x.detail||r.status);}
-    mcpSetMsg(`disconnected ${name}`,true); mcpLoad();
-  }catch(e){mcpSetMsg(String(e).replace('Error: ',''),false);}
-}
-document.getElementById('mcp-form').addEventListener('submit',async e=>{
-  e.preventDefault(); mcpSetMsg('');
-  const name=document.getElementById('mcp-name').value.trim();
-  const url=document.getElementById('mcp-url').value.trim();
-  const token=document.getElementById('mcp-token').value.trim();
-  const btn=document.getElementById('mcp-add'); btn.disabled=true;
-  try{
-    const body={name,url}; if(token)body.token=token;
-    const r=await fetch('/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    if(!r.ok){const x=await r.json().catch(()=>({}));throw new Error(x.detail||r.status);}
-    mcpSetMsg(`connected ${name} — its tools are live now`,true);
-    document.getElementById('mcp-name').value=''; document.getElementById('mcp-url').value=''; document.getElementById('mcp-token').value='';
-    mcpLoad();
-  }catch(e){mcpSetMsg(String(e).replace('Error: ',''),false);}
-  finally{btn.disabled=false;}
-});
-function mcpOpen(){mcpModal.hidden=false;mcpSetMsg('');mcpLoad();}
-function mcpCloseFn(){mcpModal.hidden=true;}
-document.getElementById('mcp-btn').onclick=mcpOpen;
-document.getElementById('mcp-close').onclick=mcpCloseFn;
-mcpModal.addEventListener('click',e=>{if(e.target===mcpModal)mcpCloseFn();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!mcpModal.hidden)mcpCloseFn();});
-
 /* ── Admin panel ────────────────────────────────────────────── */
 const adminModal=document.getElementById('admin-modal');
 const adminOverviewEl=document.getElementById('admin-view-overview');
-const adminGraphEl=document.getElementById('admin-view-graph');
-let graphSim=null;
 
 function adminRow(k,v,meta,trunc){
   const vHtml=v!=null
@@ -856,236 +613,44 @@ function renderOverview(d){
   const skills=(d.skills||[]).length
     ? d.skills.map(s=>adminRow(s.name,s.description)).join('')
     : adminEmpty('No skills learned yet.');
-  const tasks=(d.tasks||[]).length
-    ? d.tasks.map(t=>adminRow(t.name,`${t.cron} → ${t.skill}`,t.next_run)).join('')
-    : adminEmpty('No scheduled tasks.');
   const webhooks=(d.webhooks||[]).length
     ? d.webhooks.map(w=>adminRow(w.name,`runs ${w.skill}`)).join('')
     : adminEmpty('No webhooks registered.');
-  const mcp=(d.mcp_servers||[]).length
-    ? d.mcp_servers.map(m=>adminRow(m.name,m.url,m.authenticated?'authenticated':'no-auth',true)).join('')
-    : adminEmpty('No MCP services connected.');
-  const schemas=(d.schema_baselines||[]).length
-    ? d.schema_baselines.map(s=>adminRow(s.name,`${s.columns.length} columns`)).join('')
-    : adminEmpty('No schema baselines tracked.');
-  const u=d.usage||{};
-  const stats=`<div class="admin-stats">
-      <div><span>${(u.total_calls||0).toLocaleString()}</span>API calls</div>
-      <div><span>${((u.total_input_tokens||0)+(u.total_output_tokens||0)).toLocaleString()}</span>tokens</div>
-      <div><span>$${(u.estimated_cost_usd||0).toFixed(4)}</span>est. cost</div>
-      <div><span>${d.rag_docs||0}</span>knowledge base entries</div>
-    </div>`;
 
   adminOverviewEl.innerHTML=
-    adminSection('Usage',stats)+
     adminSection('Memory',memory)+
     adminSection('Skills',skills)+
-    adminSection('Scheduled tasks',tasks)+
-    adminSection('Webhooks',webhooks)+
-    adminSection('MCP connections',mcp)+
-    adminSection('Schema baselines',schemas);
+    adminSection('Webhooks',webhooks);
+}
+
+/* The admin routes need the owner token. Ask once per tab, keep it in sessionStorage. */
+async function ownerFetch(url){
+  const go=()=>fetch(url,{headers:{Authorization:'Bearer '+(sessionStorage.getItem('shelby-owner-token')||'')}});
+  let r=await go();
+  if(r.status===401){
+    const t=prompt('Owner token');
+    if(!t)return r;
+    sessionStorage.setItem('shelby-owner-token',t);
+    r=await go();
+    if(r.status===401)sessionStorage.removeItem('shelby-owner-token');
+  }
+  return r;
 }
 
 async function loadOverview(){
   adminOverviewEl.innerHTML=adminEmpty('loading…');
   try{
-    const r=await fetch('/admin/overview');
-    if(!r.ok)throw new Error(`${r.status}`);
+    const r=await ownerFetch('/admin/overview');
+    if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.detail||r.status);}
     renderOverview(await r.json());
-  }catch(e){adminOverviewEl.innerHTML=adminEmpty('could not load: '+String(e));}
+  }catch(e){adminOverviewEl.innerHTML=adminEmpty('could not load: '+String(e).replace('Error: ',''));}
 }
 
-/* Force-directed graph on canvas — Obsidian-style. No external deps. */
-function initGraphSim(canvas,tipEl,data,docMap){
-  docMap=docMap||{};
-  const ctx=canvas.getContext('2d');
-  const nodes=(data.nodes||[]).map(n=>({...n,x:(Math.random()-0.5)*300,y:(Math.random()-0.5)*300,vx:0,vy:0}));
-  const byId=Object.fromEntries(nodes.map(n=>[n.id,n]));
-  const edges=(data.edges||[]).map(e=>({...e,a:byId[e.source],b:byId[e.target]})).filter(e=>e.a&&e.b);
-
-  let view={scale:1,ox:0,oy:0};
-  let dpr=Math.max(1,window.devicePixelRatio||1);
-  let dragNode=null,panning=false,panStart=null,hover=null;
-  let running=true;
-
-  function resize(){
-    const rect=canvas.parentElement.getBoundingClientRect();
-    canvas.width=Math.max(1,Math.round(rect.width*dpr));
-    canvas.height=Math.max(1,Math.round(rect.height*dpr));
-    canvas.style.width=rect.width+'px';
-    canvas.style.height=rect.height+'px';
-  }
-  resize();
-  const ro=new ResizeObserver(resize); ro.observe(canvas.parentElement);
-
-  function toScreen(x,y){
-    const w=canvas.width,h=canvas.height;
-    return [w/2+(x+view.ox)*view.scale*dpr, h/2+(y+view.oy)*view.scale*dpr];
-  }
-  function toWorld(px,py){
-    const w=canvas.width,h=canvas.height;
-    return [(px-w/2)/(view.scale*dpr)-view.ox, (py-h/2)/(view.scale*dpr)-view.oy];
-  }
-
-  function tick(){
-    for(let i=0;i<nodes.length;i++){
-      for(let j=i+1;j<nodes.length;j++){
-        const a=nodes[i],b=nodes[j];
-        let dx=a.x-b.x,dy=a.y-b.y;
-        let d2=dx*dx+dy*dy||0.01;
-        let f=2400/d2;
-        const d=Math.sqrt(d2); dx/=d; dy/=d;
-        a.vx+=dx*f; a.vy+=dy*f; b.vx-=dx*f; b.vy-=dy*f;
-      }
-    }
-    for(const e of edges){
-      let dx=e.b.x-e.a.x,dy=e.b.y-e.a.y;
-      const d=Math.sqrt(dx*dx+dy*dy)||0.01;
-      const f=(d-100)*0.02*(0.4+e.weight);
-      dx/=d; dy/=d;
-      e.a.vx+=dx*f; e.a.vy+=dy*f; e.b.vx-=dx*f; e.b.vy-=dy*f;
-    }
-    for(const n of nodes){ n.vx-=n.x*0.008; n.vy-=n.y*0.008; }
-    for(const n of nodes){
-      if(n===dragNode)continue;
-      n.vx*=0.82; n.vy*=0.82;
-      n.x+=n.vx*0.15; n.y+=n.vy*0.15;
-    }
-  }
-
-  function draw(){
-    const cs=getComputedStyle(document.documentElement);
-    const border=cs.getPropertyValue('--border').trim();
-    const accent=cs.getPropertyValue('--accent').trim();
-    const muted=cs.getPropertyValue('--muted').trim();
-    const fg=cs.getPropertyValue('--fg').trim();
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    for(const e of edges){
-      const [ax,ay]=toScreen(e.a.x,e.a.y), [bx,by]=toScreen(e.b.x,e.b.y);
-      ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by);
-      ctx.strokeStyle=border; ctx.globalAlpha=0.35+e.weight*0.5; ctx.lineWidth=Math.max(1,e.weight*2*dpr);
-      ctx.stroke(); ctx.globalAlpha=1;
-    }
-    for(const n of nodes){
-      const [x,y]=toScreen(n.x,n.y);
-      const r=(n===hover?7:5)*dpr;
-      ctx.beginPath(); ctx.arc(x,y,r,0,7);
-      ctx.fillStyle=n===hover?accent:fg;
-      ctx.globalAlpha=n===hover?1:0.75;
-      ctx.fill(); ctx.globalAlpha=1;
-      if(view.scale>0.6){
-        ctx.font=`${11*dpr}px monospace`; ctx.fillStyle=muted;
-        ctx.fillText(n.label.slice(0,28),x+r+5,y+4);
-      }
-    }
-  }
-
-  function loop(){
-    if(!running)return;
-    tick(); draw();
-    requestAnimationFrame(loop);
-  }
-  loop();
-
-  function nodeAt(px,py){
-    const [wx,wy]=toWorld(px,py);
-    let best=null,bestD=14/view.scale;
-    for(const n of nodes){
-      const d=Math.hypot(n.x-wx,n.y-wy);
-      if(d<bestD){best=n;bestD=d;}
-    }
-    return best;
-  }
-
-  canvas.onwheel=(e)=>{
-    e.preventDefault();
-    const delta=e.deltaY>0?0.9:1.1;
-    view.scale=Math.min(3,Math.max(0.25,view.scale*delta));
-  };
-  canvas.onpointerdown=(e)=>{
-    const rect=canvas.getBoundingClientRect();
-    const px=(e.clientX-rect.left)*dpr, py=(e.clientY-rect.top)*dpr;
-    const n=nodeAt(px,py);
-    if(n){ dragNode=n; canvas.classList.add('dragging'); }
-    else { panning=true; panStart=[e.clientX,e.clientY,view.ox,view.oy]; canvas.classList.add('dragging'); }
-    canvas.setPointerCapture(e.pointerId);
-  };
-  canvas.onpointermove=(e)=>{
-    const rect=canvas.getBoundingClientRect();
-    const px=(e.clientX-rect.left)*dpr, py=(e.clientY-rect.top)*dpr;
-    if(dragNode){
-      const [wx,wy]=toWorld(px,py);
-      dragNode.x=wx; dragNode.y=wy; dragNode.vx=0; dragNode.vy=0;
-    } else if(panning){
-      view.ox=panStart[2]+(e.clientX-panStart[0])/(view.scale*dpr)*dpr;
-      view.oy=panStart[3]+(e.clientY-panStart[1])/(view.scale*dpr)*dpr;
-    } else {
-      const n=nodeAt(px,py);
-      hover=n;
-      if(n){
-        tipEl.style.opacity=1;
-        tipEl.style.left=Math.min((e.clientX-rect.left)+12,rect.width-250)+'px';
-        tipEl.style.top=Math.max((e.clientY-rect.top)-10,0)+'px';
-        const [fullText,src]=docMap[n.id]||[n.label,n.source];
-        tipEl.innerHTML=`${esc(fullText)}<div class="gt-src">${esc(src)}</div>`;
-      } else tipEl.style.opacity=0;
-    }
-  };
-  function endDrag(e){
-    dragNode=null; panning=false;
-    canvas.classList.remove('dragging');
-    try{canvas.releasePointerCapture(e.pointerId);}catch(err){}
-  }
-  canvas.onpointerup=endDrag;
-  canvas.onpointerleave=()=>{hover=null;tipEl.style.opacity=0;};
-
-  return {destroy(){running=false;ro.disconnect();}};
-}
-
-async function loadGraph(){
-  if(graphSim){graphSim.destroy();graphSim=null;}
-  const canvas=document.getElementById('admin-canvas');
-  const tip=document.getElementById('graph-tip');
-  const wrap=canvas.closest('.graph-wrap');
-  wrap.querySelector('.graph-empty')?.remove();
-  try{
-    const r=await fetch('/admin/graph');
-    if(!r.ok)throw new Error(`${r.status}`);
-    const data=await r.json();
-    if(!data.nodes||!data.nodes.length){
-      const div=document.createElement('div'); div.className='graph-empty admin-empty';
-      div.style.cssText='position:absolute;inset:0;display:grid;place-items:center;margin:20px;';
-      div.textContent='No knowledge base entries yet — ask Shelby to remember something.';
-      wrap.appendChild(div);
-      return;
-    }
-    const dr=await fetch('/rag/all?limit=1000');
-    const docData=dr.ok?await dr.json():{documents:[]};
-    const docMap=Object.fromEntries((docData.documents||[]).map(d=>[d.id,[d.text,d.source]]));
-    graphSim=initGraphSim(canvas,tip,data,docMap);
-  }catch(e){
-    const div=document.createElement('div'); div.className='graph-empty admin-empty';
-    div.style.cssText='position:absolute;inset:0;display:grid;place-items:center;margin:20px;';
-    div.textContent='could not load graph: '+String(e);
-    wrap.appendChild(div);
-  }
-}
-
-function adminSwitchView(view){
-  document.querySelectorAll('.admin-tab').forEach(t=>t.classList.toggle('active',t.dataset.view===view));
-  adminOverviewEl.hidden=view!=='overview';
-  adminGraphEl.hidden=view!=='graph';
-  if(view==='overview')loadOverview(); else loadGraph();
-}
-document.querySelectorAll('.admin-tab').forEach(t=>t.onclick=()=>adminSwitchView(t.dataset.view));
-
-function adminOpen(){adminModal.hidden=false;adminSwitchView('overview');}
+function adminOpen(){adminModal.hidden=false;loadOverview();}
 function adminCloseFn(){
   adminModal.hidden=true;
-  if(graphSim){graphSim.destroy();graphSim=null;}
 }
 document.getElementById('admin-btn').onclick=adminOpen;
-document.getElementById('graph-btn').onclick=()=>{adminModal.hidden=false;adminSwitchView('graph');};
 document.getElementById('admin-close').onclick=adminCloseFn;
 adminModal.addEventListener('click',e=>{if(e.target===adminModal)adminCloseFn();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!adminModal.hidden)adminCloseFn();});
@@ -1094,23 +659,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!adminModal.hidden)
 input.addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,130)+'px';});
 input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
 sendBtn.onclick=send;
-document.getElementById('demo-btn').onclick=showDbFixMenu;
-function showDbFixMenu(){
-  let existing=document.querySelector('.db-fix-menu');
-  if(existing){existing.remove(); return;}
-  const menu=document.createElement('div'); menu.className='db-fix-menu';
-  const upload=document.createElement('button'); upload.className='db-fix-item'; upload.type='button';
-  upload.textContent='Upload';
-  upload.onclick=()=>{fileInput.click(); menu.remove();};
-  const dmobtn=document.createElement('button'); dmobtn.className='db-fix-item'; dmobtn.type='button';
-  dmobtn.textContent='Demo';
-  dmobtn.onclick=()=>{demo(); menu.remove();};
-  menu.appendChild(upload);
-  menu.appendChild(dmobtn);
-  document.body.appendChild(menu);
-  const close=()=>{if(document.body.contains(menu))menu.remove();};
-  setTimeout(()=>document.addEventListener('click',close,{once:true}),0);
-}
 function showWelcome(){
   const w=add('shelby',md(WELCOME));
   sb();

@@ -12,8 +12,8 @@ resource "google_service_account" "tenant" {
 }
 
 # ── Data bucket (per tenant) ────────────────────────────────────────────────
-# Mounted at /data inside the container via gcsfuse. Chroma, learned skills,
-# scheduled tasks, and the usage log for this tenant all live here.
+# Mounted at /data inside the container via gcsfuse. Memory, learned skills
+# and webhooks for this tenant all live here.
 resource "google_storage_bucket" "data" {
   name                        = "shelby-data-${var.tenant_id}-${var.project_id}"
   location                    = var.region
@@ -107,11 +107,6 @@ resource "google_cloud_run_v2_service" "tenant" {
       env {
         name  = "SHELBY_DATA_DIR"
         value = "/data"
-      }
-
-      env {
-        name  = "CHROMA_PERSIST_DIR"
-        value = "/data/chroma"
       }
 
       # Tells Shelby which tenant it's serving. Read at startup and included

@@ -30,16 +30,11 @@ from pathlib import Path
 from typing import Any
 
 from .dataset import EVAL_DATASET
+from .evaluators import evaluate_answer_relevance, evaluate_conciseness, evaluate_faithfulness
 
-# Repo root (…/Shelby-AI): shelby/evals/langsmith_run.py → parents[2].
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 RESULTS_DIR = _REPO_ROOT / "evals_results"
 RESULTS_MD = _REPO_ROOT / "docs" / "EVAL_RESULTS.md"
-from .evaluators import (
-    evaluate_answer_relevance,
-    evaluate_conciseness,
-    evaluate_faithfulness,
-)
 
 DATASET_NAME = os.getenv("LANGSMITH_DATASET", "shelby-qa")
 PASS_THRESHOLD = float(os.getenv("SHELBY_EVAL_PASS_THRESHOLD", "0.7"))
@@ -51,7 +46,7 @@ _GROUNDED = (
     "Context:\n{context}\n\nQuestion: {question}"
 )
 
-# Built once, reused across every example so RAG/model setup isn't repeated.
+# Built once, reused across every example so model setup isn't repeated.
 _agent = None
 
 
@@ -59,9 +54,8 @@ def _get_agent():
     global _agent
     if _agent is None:
         from ..agent import ShelbyAgent
-        from ..rag.store import RagStore
 
-        agent = ShelbyAgent(rag_store=RagStore())
+        agent = ShelbyAgent()
         # Wrap the raw Anthropic client so agent LLM calls show up as nested
         # traces in LangSmith (only when tracing is actually enabled).
         if os.getenv("LANGSMITH_TRACING", "").lower() in ("1", "true", "yes"):
@@ -84,24 +78,19 @@ def shelby_target(inputs: dict) -> dict:
 
 # ── Evaluators (LangSmith run/example signature) ─────────────────────────────
 
-def _faithfulness(run, example) -> dict[str, Any]:
-    r = evaluate_faithfulness(run.outputs["answer"], example.inputs["context"])
-    return {"key": "faithfulness", "score": r["score"], "comment": r["reasoning"]}
+def _metric(key: str, judge):
+    """Adapt a judge returning {"score", "reasoning"} to LangSmith's (run, example) signature."""
+    def evaluator(run, example) -> dict[str, Any]:
+        r = judge(run.outputs["answer"], example.inputs)
+        return {"key": key, "score": r["score"], "comment": r["reasoning"]}
+    return evaluator
 
 
-def _relevance(run, example) -> dict[str, Any]:
-    r = evaluate_answer_relevance(
-        example.inputs["question"], run.outputs["answer"], example.inputs["context"]
-    )
-    return {"key": "relevance", "score": r["score"], "comment": r["reasoning"]}
-
-
-def _conciseness(run, example) -> dict[str, Any]:
-    r = evaluate_conciseness(example.inputs["question"], run.outputs["answer"])
-    return {"key": "conciseness", "score": r["score"], "comment": r["reasoning"]}
-
-
-EVALUATORS = [_faithfulness, _relevance, _conciseness]
+EVALUATORS = [
+    _metric("faithfulness", lambda a, i: evaluate_faithfulness(a, i["context"])),
+    _metric("relevance", lambda a, i: evaluate_answer_relevance(i["question"], a, i["context"])),
+    _metric("conciseness", lambda a, i: evaluate_conciseness(i["question"], a)),
+]
 
 
 # ── Dataset upload ───────────────────────────────────────────────────────────
@@ -145,8 +134,7 @@ def run(repetitions: int = 1, save: bool = True) -> dict[str, Any]:
         client=client,
     )
 
-    experiment = getattr(results, "experiment_name", None)
-    outcome = _summarise(results, experiment=experiment)
+    outcome = _summarise(results, experiment=getattr(results, "experiment_name", None))
     if save:
         _save_results(outcome)
     return outcome
@@ -221,7 +209,7 @@ def _save_results(outcome: dict[str, Any]) -> None:
         f"- Dataset: `{outcome['dataset']}`"
         + (f" · experiment: `{outcome['experiment']}`" if outcome.get("experiment") else ""),
         f"- Gate: faithfulness & relevance ≥ {outcome['threshold']}",
-        f"- Averages: "
+        "- Averages: "
         + ", ".join(f"{k} {_fmt(v)}" for k, v in outcome["averages"].items()),
         "",
         "| Question | Faithfulness | Relevance | Conciseness |",

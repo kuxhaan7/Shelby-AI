@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -44,16 +43,6 @@ class NotesStore:
         if entry is None:
             return None
         return f"{entry['value']}  (saved {entry['updated_at']})"
-
-    def list_keys(self) -> list[str]:
-        return sorted(self._data.keys())
-
-    def delete(self, key: str) -> bool:
-        if key in self._data:
-            del self._data[key]
-            self._save()
-            return True
-        return False
 
     def dump(self) -> str:
         if not self._data:
