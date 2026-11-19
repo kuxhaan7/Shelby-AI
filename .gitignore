@@ -1,16 +1,16 @@
 # Environment
 .env
 .venv/
+my_env/
+graphify-out/
 __pycache__/
 *.py[cod]
 *.egg-info/
 dist/
 build/
 
-# Runtime data (exclude bundled skills)
+# Runtime data
 data/
-!data/skills/
-!data/skills/*.py
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
@@ -29,6 +29,5 @@ logs/
 plugin-skills/
 plugins/
 tasks/
-/telegram/
 update-check.json
 workspace/
