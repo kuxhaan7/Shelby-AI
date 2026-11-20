@@ -3,9 +3,9 @@
 import time
 from contextlib import contextmanager
 from types import SimpleNamespace
+from unittest.mock import patch
 
-import anthropic
-import httpx
+import litellm
 import pytest
 
 pytest.importorskip("fastapi")
@@ -100,30 +100,89 @@ def test_site_verification_only_serves_the_configured_file(client, monkeypatch):
 
 
 # ── chat ─────────────────────────────────────────────────────────────────────
+# Web chat answers only from the loaded documents. The search and the model are faked here.
 
-def test_chat_returns_reply_and_model(client):
-    FakeClient.script = [reply("end_turn", text("hello"))]
-    r = chat(client)
-    assert r.status_code == 200
-    body = r.json()
-    assert body["reply"] == "hello" and body["model"] and "files" not in body
-
-
-def test_web_chat_is_toolless_and_has_no_private_state(client):
-    FakeClient.script = [reply("end_turn", text("hello"))]
-    chat(client, "what do you remember about me?")
-    call = main.public_agent._client.calls[0]
-    assert "tools" not in call                      # no tools offered to the model
-    assert "public demo" in call["system"][0]["text"]
-    assert main.public_agent._notes is None and main.public_agent._skills is None
+DOC_ANSWER = {
+    "answer": "FPL is making its grid more resilient. [r.pdf p.54]",
+    "abstained": False,
+    "abstain_reason": None,
+    "citations": [{"statement": "FPL is making its grid more resilient.", "source": "r.pdf",
+                   "page": 54, "quote": "more resilient energy grid"}],
+    "llm": {"model": "test-model", "cost_usd": 0.0, "cache_hit": False},
+}
+NO_ANSWER = {"answer": "I don't have that in the loaded documents.", "abstained": True,
+             "abstain_reason": "low_retrieval_score", "citations": []}
 
 
-def test_web_chat_never_runs_a_tool_even_if_the_model_asks(client):
-    FakeClient.script = [
-        reply("tool_use", tool_use("write_memory", {"key": "pwned", "value": "yes"})),
-    ]
-    chat(client)
-    assert main.notes.as_list() == []               # nothing was written to the owner's memory
+@contextmanager
+def fake_answer(result=DOC_ANSWER, error=None):
+    """Replace the document search + model call. Yields the list of calls made to it."""
+    calls = []
+
+    def fake(question, visibility=None, **_):
+        calls.append({"question": question, "visibility": visibility})
+        if error:
+            raise error
+        return result
+
+    with patch("shelby.public_chat.answer", fake):
+        yield calls
+
+
+def test_a_question_is_answered_from_the_documents_with_citations(client):
+    with fake_answer():
+        body = chat(client, "How does FPL prepare for storms?").json()
+    assert body["reply"].startswith("FPL is making its grid more resilient.")
+    assert body["grounded"] is True and body["abstained"] is False
+    assert body["citations"][0]["source"] == "r.pdf" and body["citations"][0]["page"] == 54
+    assert body["model"] == "test-model"
+
+
+def test_a_question_the_documents_do_not_cover_is_declined_not_guessed(client):
+    with fake_answer(NO_ANSWER):
+        body = chat(client, "What is the capital of France?").json()
+    assert body["abstained"] is True and body["citations"] == []
+    assert body["reply"].startswith("I don't have that in the loaded documents.")
+
+
+def test_a_greeting_gets_a_fixed_reply_and_searches_nothing(client):
+    with fake_answer(error=AssertionError("searched")) as calls:
+        body = chat(client, "hi").json()
+    assert "Shelby" in body["reply"] and calls == []
+    assert body["grounded"] is False
+
+
+def test_an_image_only_message_is_declined(client):
+    image = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}]
+    with fake_answer(error=AssertionError("searched")) as calls:
+        body = chat(client, image).json()
+    assert "can't analyze images" in body["reply"] and calls == []
+
+
+def test_anonymous_visitors_can_only_search_public_documents(client):
+    with fake_answer() as calls:
+        chat(client, "How does FPL prepare for storms?")
+    assert calls[0]["visibility"] == ["public"]
+
+
+def test_the_owner_also_searches_owner_documents(client):
+    with fake_answer() as calls:
+        client.post("/chat", json={"messages": [{"role": "user", "content": "What is in my notes?"}]},
+                    headers=OWNER)
+    assert calls[0]["visibility"] == ["public", "owner"]
+
+
+def test_a_visitor_cannot_choose_their_own_visibility(client):
+    with fake_answer() as calls:
+        client.post("/chat", json={"messages": [{"role": "user", "content": "q q q q q q"}],
+                                   "visibility": "owner"})
+    assert calls[0]["visibility"] == ["public"]
+
+
+def test_web_chat_code_has_no_route_to_tools_or_private_stores():
+    from shelby import public_chat
+    names = set(vars(public_chat))
+    assert not names & {"NotesStore", "SkillRegistry", "dispatch", "ShelbyAgent", "TOOL_SCHEMAS"}
 
 
 def test_chat_rejects_bad_request_bodies(client):
@@ -137,33 +196,34 @@ def test_chat_stream_flag_on_chat_is_rejected(client):
 
 
 def test_chat_maps_model_errors_to_http_statuses(client):
-    req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    def lite(cls):
+        return cls(message="boom", llm_provider="anthropic", model="m")
 
-    def status_error(cls, code):
-        return cls("boom", response=httpx.Response(code, request=req), body=None)
-
-    # Rate limited on every model in the chain -> 429
-    FakeClient.script = [status_error(anthropic.RateLimitError, 429)] * 3
-    assert chat(client).status_code == 429
-    # Bad API key -> 502 with an explanation
-    FakeClient.script = [status_error(anthropic.AuthenticationError, 401)]
-    r = chat(client)
-    assert r.status_code == 502 and "ANTHROPIC_API_KEY" in r.json()["detail"]
-    # Anything else -> 500
-    FakeClient.script = [RuntimeError("kaboom")]
-    assert chat(client).status_code == 500
+    with fake_answer(error=lite(litellm.RateLimitError)):
+        assert chat(client, "a real question here").status_code == 429
+    with fake_answer(error=lite(litellm.AuthenticationError)):
+        r = chat(client, "a real question here")
+        assert r.status_code == 502 and "credentials" in r.json()["detail"]
+    with fake_answer(error=RuntimeError("kaboom")):
+        assert chat(client, "a real question here").status_code == 500
 
 
-def test_chat_stream_emits_sse_chunks_then_done(client):
-    FakeClient.chunks = ["Hel", "lo"]
-    r = client.post("/chat/stream", json={"messages": [{"role": "user", "content": "hi"}]})
+def test_chat_stream_sends_the_answer_then_done(client):
+    with fake_answer():
+        r = client.post("/chat/stream", json={"messages": [{"role": "user", "content": "storms?"}]})
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
-    assert r.text == "data: Hel\n\ndata: lo\n\ndata: [DONE]\n\n"
+    assert r.text == f"data: {DOC_ANSWER['answer']}\n\ndata: [DONE]\n\n"
+
+
+def test_chat_stream_keeps_multi_line_answers_valid(client):
+    with fake_answer({**DOC_ANSWER, "answer": "line one\nline two"}):
+        r = client.post("/chat/stream", json={"messages": [{"role": "user", "content": "storms?"}]})
+    assert r.text == "data: line one\ndata: line two\n\ndata: [DONE]\n\n"
 
 
 def test_chat_stream_reports_errors_in_band(client):
-    FakeClient.chunks = RuntimeError("kaboom")
-    r = client.post("/chat/stream", json={"messages": [{"role": "user", "content": "hi"}]})
+    with fake_answer(error=RuntimeError("kaboom")):
+        r = client.post("/chat/stream", json={"messages": [{"role": "user", "content": "storms?"}]})
     assert "[ERROR]" in r.text and r.text.endswith("data: [DONE]\n\n")
 
 

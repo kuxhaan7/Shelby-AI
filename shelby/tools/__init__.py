@@ -9,10 +9,10 @@ This file merges them into TOOL_SCHEMAS and dispatch().
 
 from __future__ import annotations
 
-from . import basic, files, memory, skills, web
+from . import basic, documents, files, memory, skills, web
 from .base import Handler, ToolContext
 
-_MODULES = (basic, web, memory, skills, files)
+_MODULES = (basic, web, documents, memory, skills, files)
 
 TOOL_SCHEMAS: list[dict] = [s for m in _MODULES for s in m.SCHEMAS]
 _HANDLERS: dict[str, Handler] = {name: h for m in _MODULES for name, h in m.HANDLERS.items()}

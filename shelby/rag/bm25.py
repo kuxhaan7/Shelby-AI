@@ -6,12 +6,12 @@ import re
 
 from rank_bm25 import BM25Okapi
 
-from .store import get_all_chunks
+from .store import get_all_chunks, normalize_visibility
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
 
 # One keyword index per visibility ("public", "owner", ...), built once and kept.
-_indexes: dict[str | None, tuple[BM25Okapi, list[dict]]] = {}
+_indexes: dict[tuple[str, ...] | None, tuple[BM25Okapi | None, list[dict]]] = {}
 
 
 def tokenize(text: str) -> list[str]:
@@ -19,13 +19,15 @@ def tokenize(text: str) -> list[str]:
     return _WORD_RE.findall(text.lower())
 
 
-def _get_index(visibility: str | None) -> tuple[BM25Okapi, list[dict]]:
-    """Build the keyword index the first time, then reuse it."""
-    if visibility not in _indexes:
-        chunks = get_all_chunks(visibility)  # only chunks this visitor may see
-        bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks])
-        _indexes[visibility] = (bm25, chunks)
-    return _indexes[visibility]
+def _get_index(visibility) -> tuple[BM25Okapi | None, list[dict]]:
+    """Build the keyword index the first time, then reuse it. One index per visibility set."""
+    key = normalize_visibility(visibility)
+    if key not in _indexes:
+        chunks = get_all_chunks(key)  # only chunks this visitor may see
+        # BM25 cannot be built from nothing (e.g. an owner who has no private documents yet).
+        bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks]) if chunks else None
+        _indexes[key] = (bm25, chunks)
+    return _indexes[key]
 
 
 def reset_index() -> None:
@@ -33,9 +35,11 @@ def reset_index() -> None:
     _indexes.clear()
 
 
-def bm25_search(question: str, k: int = 5, visibility: str | None = "public") -> list[dict]:
+def bm25_search(question: str, k: int = 5, visibility: str | list[str] | None = "public") -> list[dict]:
     """Find the k chunks that best match the question's exact words."""
     bm25, chunks = _get_index(visibility)
+    if bm25 is None:
+        return []
     scores = bm25.get_scores(tokenize(question))
 
     # Pair each chunk with its score, best first, and drop chunks with no word match at all.

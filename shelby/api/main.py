@@ -10,18 +10,19 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import anthropic
+import litellm
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from ..agent import ShelbyAgent
+from .. import public_chat
 from ..memory.notes import NotesStore
 from ..scheduler import HeartbeatScheduler
 from ..skills.registry import SkillRegistry
 from ..webhooks import registry as webhooks
 from .google_login import router as auth_router
-from .rbac import Permission, require
+from .rbac import Permission, User, current_user, require, visibilities_for
 from .models import ChatRequest, ChatResponse, TTSRequest, WebhookCreateRequest
 
 log = logging.getLogger(__name__)
@@ -29,20 +30,18 @@ log = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_WEBHOOK_BYTES = 1024 * 1024
 
-# Set at startup. Chat only ever uses public_agent; skills and notes are the owner's
-# private state, reachable only through the owner-only routes below.
-public_agent: ShelbyAgent | None = None
+# Set at startup. Web chat never touches these: it only searches documents (public_chat).
+# Skills and notes are the owner's private state, reachable only through the owner-only routes below.
 skills: SkillRegistry | None = None
 notes: NotesStore | None = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global public_agent, skills, notes
+    global skills, notes
 
     skills = SkillRegistry()
     notes = NotesStore()
-    public_agent = ShelbyAgent(public=True)
     scheduler = HeartbeatScheduler()
     await run_in_threadpool(scheduler.start)
 
@@ -102,6 +101,14 @@ def _error_status(exc: Exception) -> tuple[int, str]:
     Without this, a bad key, exhausted rate limits across the whole fallback chain,
     or a network blip would surface as a bare 500 with no explanation.
     """
+    if isinstance(exc, (litellm.AuthenticationError, litellm.PermissionDeniedError)):
+        return 502, "The model provider rejected this server's credentials."
+    if isinstance(exc, litellm.RateLimitError):
+        return 429, "Rate limited by the model provider. Try again shortly."
+    if isinstance(exc, (litellm.APIConnectionError, litellm.Timeout, litellm.ServiceUnavailableError)):
+        return 502, "Could not reach the model provider from the server."
+    if isinstance(exc, litellm.APIError):
+        return 502, "The model provider returned an error."
     if isinstance(exc, anthropic.AuthenticationError):
         return 502, "Claude API rejected the request: ANTHROPIC_API_KEY is missing or invalid."
     if isinstance(exc, anthropic.PermissionDeniedError):
@@ -116,35 +123,41 @@ def _error_status(exc: Exception) -> tuple[int, str]:
 
 
 @app.post("/chat", response_model=ChatResponse)
-async def chat(req: ChatRequest):
-    """Chat with the public agent: no tools and no memory, so nothing private to reach."""
-    if public_agent is None:
-        raise HTTPException(503, "Agent not ready")
+async def chat(req: ChatRequest, user: User = Depends(current_user)):
+    """Web chat: answers only from the loaded documents, with citations.
+
+    It has no tools and no memory. Which documents it may search depends on the caller's
+    role (anonymous and viewers: public documents; the owner: public and owner documents).
+    """
     if req.stream:
         raise HTTPException(400, "Use /chat/stream for streaming responses")
 
     messages = [m.model_dump() for m in req.messages]
     try:
-        # The agent is synchronous, so run it in a thread to keep the event loop free.
-        reply, usage = await run_in_threadpool(lambda: public_agent.chat_with_usage(messages))
+        # Searching and the model call are synchronous, so run them in a thread.
+        reply = await run_in_threadpool(lambda: public_chat.respond(messages, visibilities_for(user)))
     except Exception as exc:
         log.exception("Chat request failed")
         status, detail = _error_status(exc)
         raise HTTPException(status, detail)
-    return ChatResponse(reply=reply, model=usage.model)
+    return ChatResponse(
+        reply=reply.text, model=reply.model, grounded=reply.grounded,
+        abstained=reply.abstained, citations=reply.citations,
+    )
 
 
 @app.post("/chat/stream")
-async def chat_stream(req: ChatRequest):
-    """Like /chat, streamed as server-sent events and ending with [DONE]."""
-    if public_agent is None:
-        raise HTTPException(503, "Agent not ready")
+async def chat_stream(req: ChatRequest, user: User = Depends(current_user)):
+    """Like /chat, as server-sent events ending with [DONE]. The answer is sent in one piece,
+    because it is checked against the documents before any of it is shown."""
     messages = [m.model_dump() for m in req.messages]
+    allowed = visibilities_for(user)
 
     async def events() -> AsyncGenerator[str, None]:
         try:
-            for chunk in public_agent.stream(messages):
-                yield f"data: {chunk}\n\n"
+            reply = await run_in_threadpool(lambda: public_chat.respond(messages, allowed))
+            # A server-sent event is one "data:" line per line of text.
+            yield "".join(f"data: {line}\n" for line in reply.text.split("\n")) + "\n"
         except Exception as exc:
             log.exception("Streaming chat failed")
             yield f"data: [ERROR] {_error_status(exc)[1]}\n\n"

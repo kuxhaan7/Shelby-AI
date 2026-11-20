@@ -83,3 +83,25 @@ def test_owner_can_still_find_owner_chunk():
 def test_public_chunks_are_still_found_by_public():
     hits = retrieve("hurricane grid hardening", k=3, visibility="public", use_reranker=False)
     assert hits and hits[0]["chunk_id"] == "public.pdf:p1:c0"
+
+
+# ── a list of visibilities (what an owner is allowed to see) ─────────────────
+
+def test_a_list_of_visibilities_returns_both_kinds():
+    ids = _ids(retrieve("hurricane grid hardening salary negotiation password hint", k=10,
+                        visibility=["public", "owner"], use_reranker=False))
+    assert "notes.md:p1:c0" in ids and "public.pdf:p1:c0" in ids
+
+
+def test_the_order_of_a_visibility_list_does_not_matter():
+    a = retrieve(SECRET_QUESTION, k=5, visibility=["owner", "public"], use_reranker=False)
+    b = retrieve(SECRET_QUESTION, k=5, visibility=["public", "owner"], use_reranker=False)
+    assert [h["chunk_id"] for h in a] == [h["chunk_id"] for h in b]
+
+
+def test_an_empty_visibility_list_sees_nothing():
+    assert retrieve(SECRET_QUESTION, k=5, visibility=[], use_reranker=False) == []
+
+
+def test_a_visibility_with_no_chunks_returns_nothing_instead_of_crashing():
+    assert retrieve("anything at all", k=5, visibility="nobody-has-this", use_reranker=False) == []

@@ -10,7 +10,7 @@ from qdrant_client.models import (
     Distance,
     FieldCondition,
     Filter,
-    MatchValue,
+    MatchAny,
     PointStruct,
     VectorParams,
 )
@@ -34,13 +34,26 @@ def get_client() -> QdrantClient:
     return _client
 
 
-def get_all_chunks(visibility: str | None = "public") -> list[dict]:
+def normalize_visibility(visibility: str | list[str] | tuple[str, ...] | None) -> tuple[str, ...] | None:
+    """One form for every caller: None means "no filter" (owner tooling only), otherwise a
+    sorted tuple of the visibilities allowed. An empty tuple means "may see nothing"."""
+    if visibility is None:
+        return None
+    if isinstance(visibility, str):
+        return (visibility,)
+    return tuple(sorted(set(visibility)))
+
+
+def _visibility_filter(values: tuple[str, ...]) -> Filter:
+    return Filter(must=[FieldCondition(key="visibility", match=MatchAny(any=list(values)))])
+
+
+def get_all_chunks(visibility: str | list[str] | None = "public") -> list[dict]:
     """Read every stored chunk back out (used to build the keyword index)."""
-    query_filter = None
-    if visibility is not None:
-        query_filter = Filter(
-            must=[FieldCondition(key="visibility", match=MatchValue(value=visibility))]
-        )
+    allowed = normalize_visibility(visibility)
+    if allowed == ():
+        return []
+    query_filter = None if allowed is None else _visibility_filter(allowed)
     chunks, offset = [], None
     while True:
         points, offset = get_client().scroll(
@@ -92,17 +105,16 @@ def build_index(chunks: list[dict], visibility: str = "public", batch_size: int 
     return len(chunks)
 
 
-def search(question: str, k: int = 5, visibility: str | None = "public") -> list[dict]:
+def search(question: str, k: int = 5, visibility: str | list[str] | None = "public") -> list[dict]:
     """Find the k chunks closest in meaning to the question.
 
-    `visibility` filters INSIDE the search, so chunks of another kind are never returned.
-    Pass None to skip the filter (owner use only).
+    `visibility` (one value or a list) filters INSIDE the search, so chunks of any other
+    kind are never returned. Pass None to skip the filter (owner tooling only).
     """
-    query_filter = None
-    if visibility is not None:
-        query_filter = Filter(
-            must=[FieldCondition(key="visibility", match=MatchValue(value=visibility))]
-        )
+    allowed = normalize_visibility(visibility)
+    if allowed == ():
+        return []
+    query_filter = None if allowed is None else _visibility_filter(allowed)
 
     result = get_client().query_points(
         collection_name=COLLECTION,

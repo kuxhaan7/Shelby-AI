@@ -33,7 +33,7 @@ def rrf_merge(*ranked_lists: list[dict], rrf_k: int = RRF_K) -> list[dict]:
 def retrieve(
     question: str,
     k: int = 5,
-    visibility: str | None = "public",
+    visibility: str | list[str] | None = "public",
     use_reranker: bool = True,
 ) -> list[dict]:
     """Full pipeline: dense + BM25 -> RRF merge -> rerank -> top k."""
