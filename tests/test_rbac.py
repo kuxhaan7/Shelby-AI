@@ -36,8 +36,7 @@ def test_owner_holds_every_permission():
 
 
 def test_only_the_owner_can_reach_private_things():
-    private = [Permission.SEARCH_OWNER_DOCS, Permission.MANAGE_SKILLS,
-               Permission.MANAGE_WEBHOOKS, Permission.VIEW_ADMIN]
+    private = [Permission.SEARCH_OWNER_DOCS, Permission.MANAGE_WEBHOOKS, Permission.VIEW_ADMIN]
     for permission in private:
         assert not ANONYMOUS_USER.can(permission)
         assert not VIEWER.can(permission)

@@ -115,15 +115,3 @@ def test_system_prompt_and_tools_are_sent_with_cache_markers(agent):
     assert call["system"][0]["cache_control"] == {"type": "ephemeral"}
     assert call["tools"][-1]["cache_control"] == {"type": "ephemeral"}
     assert {t["name"] for t in call["tools"]} >= {"web_search", "calculate", "read_memory"}
-
-
-def test_public_agent_has_no_tools_no_stores_and_the_public_prompt(monkeypatch):
-    monkeypatch.setattr(agent_module.anthropic, "Anthropic", FakeClient)
-    FakeClient.script = [_reply("end_turn", _text("hi"))]
-    public = ShelbyAgent(public=True)
-
-    assert public._notes is None and public._skills is None
-    assert public.chat([{"role": "user", "content": "hello"}]) == "hi"
-    call = public._client.calls[0]
-    assert "tools" not in call
-    assert "no tools" in call["system"][0]["text"]

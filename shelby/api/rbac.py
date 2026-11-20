@@ -34,7 +34,6 @@ class Permission(str, Enum):
     SEARCH_PUBLIC_DOCS = "search_public_docs"
     USE_OWN_MEMORY = "use_own_memory"
     SEARCH_OWNER_DOCS = "search_owner_docs"
-    MANAGE_SKILLS = "manage_skills"
     MANAGE_WEBHOOKS = "manage_webhooks"
     VIEW_ADMIN = "view_admin"
 

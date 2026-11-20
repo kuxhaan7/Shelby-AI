@@ -75,22 +75,16 @@ def _should_fall_back(exc: Exception, model: str) -> bool:
 
 
 class ShelbyAgent:
-    """Claude agent with tool use, memory, skills, and model fallback.
-
-    public=True builds the website's agent: no tools, no memory, no skills. It never
-    opens the owner's stores, so a conversation with it has nothing private to reach.
-    """
+    """Claude agent with tool use, memory, skills, and model fallback. Owner-only: the website's chat is public_chat."""
 
     def __init__(
         self,
-        public: bool = False,
         notes_store: NotesStore | None = None,
         skill_registry: SkillRegistry | None = None,
     ) -> None:
         self._client = anthropic.Anthropic()
-        self._public = public
-        self._notes = None if public else (notes_store or NotesStore())
-        self._skills = None if public else (skill_registry or SkillRegistry())
+        self._notes = notes_store or NotesStore()
+        self._skills = skill_registry or SkillRegistry()
 
     def chat(self, messages: list[dict], max_iterations: int = 6) -> str:
         """Run the full agentic loop and return the final text response."""
@@ -123,22 +117,20 @@ class ShelbyAgent:
     ) -> tuple[str, TokenUsage]:
         msgs = list(messages)
         usage = TokenUsage(model=model)
-        system = system_blocks(self._public)
-        tools = [] if self._public else _cached_tools()
+        system = system_blocks()
+        tools = _cached_tools()
 
         for _ in range(max_iterations):
             # A tool-use loop appends a tool_result every round, so re-check the
             # input budget each iteration.
-            msgs = fit_to_budget(self._client, model, system, tools or None, msgs)
+            msgs = fit_to_budget(self._client, model, system, tools, msgs)
 
-            kwargs: dict[str, Any] = dict(model=model, max_tokens=2048, system=system, messages=msgs)
-            if tools:
-                kwargs["tools"] = tools
-            response = self._client.messages.create(**kwargs)
+            response = self._client.messages.create(
+                model=model, max_tokens=2048, system=system, messages=msgs, tools=tools,
+            )
             usage.add(response.usage)
 
-            # The public agent has no tools, so a tool_use stop is never acted on.
-            if response.stop_reason != "tool_use" or self._public:
+            if response.stop_reason != "tool_use":
                 return _extract_text(response), usage
 
             msgs.append({"role": "assistant", "content": response.content})
@@ -158,7 +150,7 @@ class ShelbyAgent:
 
     def stream(self, messages: list[dict]) -> Generator[str, None, None]:
         """Stream the final response. No tool calls on this path."""
-        system = system_blocks(self._public)
+        system = system_blocks()
         for model in MODEL_CHAIN:
             try:
                 msgs = fit_to_budget(self._client, model, system, None, messages)
