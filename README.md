@@ -72,6 +72,7 @@ Safety and operations settings (all optional):
 | `SHELBY_DAILY_SPEND_CAP_USD` | 5 | Chat stops for the day once model spend reaches this (0 turns it off) |
 | `SHELBY_ROUTING` | off | `on` sends short, clearly-found questions to `SHELBY_SMALL_MODEL` (measure with the eval first) |
 | `SHELBY_RETRIEVAL_CACHE` | 256 | How many recent searches to remember (0 turns it off) |
+| `SHELBY_MCP` | off | `on` connects the owner agent to the MCP servers in `shelby/mcp_servers/servers.json` (read-only HR policies and Jira tickets, sample data). Each tool needs the permission named there |
 | `SHELBY_LOG_FORMAT` | text | `json` writes one JSON object per log line; every line carries the request ID |
 
 Limits and counters are kept in memory, so a restart resets them. The owner sees live numbers at `GET /admin/metrics`.

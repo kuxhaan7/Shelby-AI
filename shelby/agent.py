@@ -10,6 +10,7 @@ from typing import Any
 
 import anthropic
 
+from . import mcp_client
 from .api.rbac import OWNER_USER, User
 from .history import fit_to_budget
 from .memory.notes import NotesStore
@@ -86,6 +87,7 @@ class ShelbyAgent:
         notes_store: NotesStore | None = None,
         skill_registry: SkillRegistry | None = None,
     ) -> None:
+        mcp_client.ensure_registered()  # adds MCP tools when SHELBY_MCP=on (once per process)
         self._client = anthropic.Anthropic()
         self._user = user
         self._notes = notes_store or NotesStore()

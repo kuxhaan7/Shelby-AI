@@ -1,0 +1,14 @@
+{
+  "_about": "Which MCP servers Shelby may use, and which role permission each tool needs. DENY BY DEFAULT: a tool the server offers but that is not listed under 'tools' is never shown to the model. Permission names are in shelby/api/rbac.py.",
+  "servers": {
+    "company": {
+      "command": "python",
+      "args": ["-m", "shelby.mcp_servers.company"],
+      "tools": {
+        "hr_policy_search": "read_hr_policies",
+        "jira_get_ticket": "read_jira",
+        "jira_search_tickets": "read_jira"
+      }
+    }
+  }
+}

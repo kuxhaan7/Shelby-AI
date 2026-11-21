@@ -1,0 +1,11 @@
+{
+  "_about": "FICTIONAL sample tickets for demonstrating role-gated MCP tools.",
+  "tickets": [
+    {"key": "SHEL-101", "summary": "Add rate limiting to the public chat", "status": "Done", "assignee": "kush", "priority": "High"},
+    {"key": "SHEL-102", "summary": "Run the answer-level eval against the real model", "status": "In Progress", "assignee": "kush", "priority": "High"},
+    {"key": "SHEL-103", "summary": "Rotate the API key in .env.example", "status": "To Do", "assignee": "kush", "priority": "Highest"},
+    {"key": "SHEL-104", "summary": "Per-user memory for signed-in viewers", "status": "To Do", "assignee": "unassigned", "priority": "Medium"},
+    {"key": "SHEL-105", "summary": "Handle documents that disagree across years", "status": "To Do", "assignee": "unassigned", "priority": "Medium"},
+    {"key": "SHEL-106", "summary": "Move the owner agent onto the LiteLLM gateway", "status": "In Progress", "assignee": "kush", "priority": "Low"}
+  ]
+}

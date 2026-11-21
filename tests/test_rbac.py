@@ -26,9 +26,10 @@ def test_anonymous_can_only_chat_and_search_public_docs():
     assert held == {Permission.CHAT, Permission.SEARCH_PUBLIC_DOCS}
 
 
-def test_viewer_adds_only_their_own_memory():
+def test_viewer_adds_only_their_own_memory_and_hr_policies():
     held = {p for p in Permission if VIEWER.can(p)}
-    assert held == {Permission.CHAT, Permission.SEARCH_PUBLIC_DOCS, Permission.USE_OWN_MEMORY}
+    assert held == {Permission.CHAT, Permission.SEARCH_PUBLIC_DOCS, Permission.USE_OWN_MEMORY,
+                    Permission.READ_HR_POLICIES}
 
 
 def test_owner_holds_every_permission():

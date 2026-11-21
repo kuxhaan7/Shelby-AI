@@ -25,6 +25,7 @@ qdrant-client
 pyjwt[crypto]>=2.8.0
 itsdangerous>=2.1.0
 rank-bm25>=0.2.2
+mcp>=1.2,<2   # MCP client and the bundled company server (tested with 1.30.0)
 
 # LiteLLM gateway. Pinned together with transformers/tokenizers because the newest
 # LiteLLM needs tokenizers>=0.21, while transformers 4.44.2 (the last release that works

@@ -38,6 +38,9 @@ class Permission(str, Enum):
     MANAGE_MEMORY = "manage_memory"   # the owner's single shared memory (viewers get USE_OWN_MEMORY later)
     USE_SKILLS = "use_skills"
     SEND_FILES = "send_files"
+    # MCP tools (see shelby/mcp_servers/servers.json for which tool needs which).
+    READ_HR_POLICIES = "read_hr_policies"
+    READ_JIRA = "read_jira"
     MANAGE_WEBHOOKS = "manage_webhooks"
     VIEW_ADMIN = "view_admin"
 
@@ -46,7 +49,7 @@ _PUBLIC = frozenset({Permission.CHAT, Permission.SEARCH_PUBLIC_DOCS})
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.ANONYMOUS: _PUBLIC,
-    Role.VIEWER: _PUBLIC | {Permission.USE_OWN_MEMORY},
+    Role.VIEWER: _PUBLIC | {Permission.USE_OWN_MEMORY, Permission.READ_HR_POLICIES},
     Role.OWNER: frozenset(Permission),
 }
 

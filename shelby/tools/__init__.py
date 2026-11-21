@@ -4,7 +4,8 @@ Each module in this package owns one group of tools and exposes:
   SCHEMAS   the Anthropic tool definitions
   HANDLERS  {tool name: fn(args, ctx) -> str}
 
-This file merges them into TOOL_SCHEMAS and dispatch().
+This file merges them into TOOL_SCHEMAS and dispatch(). Tools found at run time (MCP
+servers, see shelby/mcp_client.py) join through register_external() and get the same checks.
 """
 
 from __future__ import annotations
@@ -40,9 +41,33 @@ assert set(_schema_names) == set(_HANDLERS), "tool schemas and handlers don't ma
 assert set(_schema_names) == set(TOOL_PERMISSIONS), "every tool needs an entry in TOOL_PERMISSIONS"
 
 
+# Tools added at run time: name -> (schema, handler, permission).
+_external: dict[str, tuple[dict, Handler, Permission]] = {}
+
+
+def register_external(tool_schema: dict, handler: Handler, permission: Permission) -> None:
+    """Add a tool found at run time. It must name the permission it needs, and it can never
+    replace a built-in tool or one registered earlier."""
+    name = tool_schema["name"]
+    if name in _HANDLERS or name in _external:
+        raise ValueError(f"tool {name!r} already exists")
+    if not isinstance(permission, Permission):
+        raise TypeError("an external tool needs a Permission")
+    _external[name] = (tool_schema, handler, permission)
+
+
+def clear_external() -> None:
+    _external.clear()
+
+
+def _permission(name: str) -> Permission | None:
+    return TOOL_PERMISSIONS.get(name) or (_external[name][2] if name in _external else None)
+
+
 def schemas_for(user: User) -> list[dict]:
     """Only the tools this user is allowed to use, so the model is never offered the others."""
-    return [s for s in TOOL_SCHEMAS if user.can(TOOL_PERMISSIONS[s["name"]])]
+    every = TOOL_SCHEMAS + [schema for schema, _, _ in _external.values()]
+    return [s for s in every if user.can(_permission(s["name"]))]
 
 
 def dispatch(
@@ -55,10 +80,10 @@ def dispatch(
 ) -> str:
     """Run a tool for `user` (the owner unless the caller says otherwise). The check happens
     here, not only in schemas_for(), because the model can ask for a tool it wasn't offered."""
-    handler = _HANDLERS.get(tool_name)
+    handler = _HANDLERS.get(tool_name) or (_external[tool_name][1] if tool_name in _external else None)
     if handler is None:
         return f"Unknown tool: {tool_name}"
-    if not user.can(TOOL_PERMISSIONS[tool_name]):
+    if not user.can(_permission(tool_name)):
         return f"Permission denied: you can't use {tool_name}."
     ctx = ToolContext(
         notes_store=notes_store,

@@ -1,0 +1,10 @@
+{
+  "_about": "FICTIONAL sample data for demonstrating role-gated MCP tools. Not any real company's policies.",
+  "policies": [
+    {"id": "HR-001", "title": "Paid time off", "text": "Full-time employees accrue 20 days of paid time off per year. Requests of more than 5 consecutive days need manager approval at least 2 weeks ahead. Unused days carry over up to a maximum of 5."},
+    {"id": "HR-002", "title": "Remote work", "text": "Employees may work remotely up to 3 days per week with manager agreement. Field and plant staff follow site schedules instead. Remote workers must be reachable during core hours, 10:00 to 15:00 local time."},
+    {"id": "HR-003", "title": "Expense reimbursement", "text": "Submit expenses within 30 days with receipts. Meals while travelling are reimbursed up to 75 dollars per day. Anything over 500 dollars needs prior approval from a director."},
+    {"id": "HR-004", "title": "Safety incident reporting", "text": "Any injury, near miss or unsafe condition must be reported to a supervisor immediately and logged in the safety system within 24 hours. Retaliation against someone who reports is prohibited."},
+    {"id": "HR-005", "title": "Parental leave", "text": "Primary caregivers receive 12 weeks of paid parental leave and secondary caregivers receive 4 weeks. Leave may be taken within the first year after birth or adoption."}
+  ]
+}
