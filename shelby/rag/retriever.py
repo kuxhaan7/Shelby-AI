@@ -2,12 +2,33 @@
 
 from __future__ import annotations
 
+import copy
+import os
+import threading
+from collections import OrderedDict
+
 from .bm25 import bm25_search
 from .reranker import rerank
-from .store import search as dense_search
+from .store import normalize_visibility, search as dense_search
 
 RRF_K = 60        # standard RRF constant: bigger = ranks matter less
 CANDIDATES = 20   # how many results to take from EACH search before merging
+
+# Remembers the results of recent searches, so a repeated question skips the embedder, both
+# searches and the reranker (about 0.8 s). The key includes who may see what, so one role's
+# results are never served to another. Emptied whenever documents are re-ingested.
+# SHELBY_RETRIEVAL_CACHE=0 turns it off.
+_cache: OrderedDict[tuple, list[dict]] = OrderedDict()
+_cache_lock = threading.Lock()
+
+
+def _cache_size() -> int:
+    return int(os.getenv("SHELBY_RETRIEVAL_CACHE", "256"))
+
+
+def clear_cache() -> None:
+    with _cache_lock:
+        _cache.clear()
 
 
 def rrf_merge(*ranked_lists: list[dict], rrf_k: int = RRF_K) -> list[dict]:
@@ -36,7 +57,25 @@ def retrieve(
     visibility: str | list[str] | None = "public",
     use_reranker: bool = True,
 ) -> list[dict]:
-    """Full pipeline: dense + BM25 -> RRF merge -> rerank -> top k."""
+    """Full pipeline: dense + BM25 -> RRF merge -> rerank -> top k (repeat searches come from memory)."""
+    size = _cache_size()
+    key = (" ".join(question.split()), k, normalize_visibility(visibility), use_reranker)
+    if size > 0:
+        with _cache_lock:
+            if key in _cache:
+                _cache.move_to_end(key)
+                return copy.deepcopy(_cache[key])
+
+    hits = _search(question, k, visibility, use_reranker)
+    if size > 0:
+        with _cache_lock:
+            _cache[key] = copy.deepcopy(hits)
+            while len(_cache) > size:
+                _cache.popitem(last=False)
+    return hits
+
+
+def _search(question: str, k: int, visibility, use_reranker: bool) -> list[dict]:
     dense_hits = dense_search(question, k=CANDIDATES, visibility=visibility)
     keyword_hits = bm25_search(question, k=CANDIDATES, visibility=visibility)
     candidates = rrf_merge(dense_hits, keyword_hits)[:CANDIDATES]

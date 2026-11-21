@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import sys
 import time
@@ -133,6 +134,7 @@ def check(summary: dict, with_llm: bool = False) -> list[str]:
 
 def run(k: int = 5, with_llm: bool = False, questions: list[dict] | None = None) -> dict:
     # Imported here so the scoring functions above can be tested without loading any models.
+    os.environ["SHELBY_RETRIEVAL_CACHE"] = "0"  # time the real search, not a remembered one
     from ..rag.citations import MIN_RERANK_SCORE, answer, should_abstain
     from ..rag.retriever import retrieve
 

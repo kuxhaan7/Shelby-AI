@@ -14,8 +14,7 @@ class ToolContext:
     notes_store: Any = None
     skill_registry: Any = None
     outbox: list[str] | None = None  # file paths queued for delivery to the user
-    # Which documents the search tool may read. Tools only ever run for the owner's agent
-    # (the website chat has no tools), so this is the owner's full set.
+    # Which documents the search tool may read; dispatch() sets it from the caller's role.
     document_visibility: tuple[str, ...] = ("public", "owner")
 
 

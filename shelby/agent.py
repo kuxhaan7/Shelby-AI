@@ -10,11 +10,12 @@ from typing import Any
 
 import anthropic
 
+from .api.rbac import OWNER_USER, User
 from .history import fit_to_budget
 from .memory.notes import NotesStore
 from .prompts import system_blocks
 from .skills.registry import SkillRegistry
-from .tools import TOOL_SCHEMAS, dispatch
+from .tools import dispatch, schemas_for
 
 log = logging.getLogger(__name__)
 
@@ -34,11 +35,12 @@ MODEL_CHAIN: list[str] = list(dict.fromkeys([
 _FALLBACK_STATUS_CODES = {429, 500, 502, 503, 529}
 
 
-def _cached_tools() -> list[dict]:
-    """Tool schemas with a cache breakpoint on the last one, so the whole tools
-    payload is cached across turns. Copies the list; TOOL_SCHEMAS stays unmutated."""
-    tools = list(TOOL_SCHEMAS)
-    tools[-1] = {**tools[-1], "cache_control": {"type": "ephemeral"}}
+def _cached_tools(user: User) -> list[dict]:
+    """The tools this user may use, with a cache breakpoint on the last one so the whole
+    tools payload is cached across turns. Builds a new list; the shared schemas stay unmutated."""
+    tools = schemas_for(user)
+    if tools:
+        tools[-1] = {**tools[-1], "cache_control": {"type": "ephemeral"}}
     return tools
 
 
@@ -75,14 +77,17 @@ def _should_fall_back(exc: Exception, model: str) -> bool:
 
 
 class ShelbyAgent:
-    """Claude agent with tool use, memory, skills, and model fallback. Owner-only: the website's chat is public_chat."""
+    """Claude agent with tool use, memory, skills, and model fallback. It acts for `user`
+    (the owner by default) and can only use that user's tools. The website's chat is public_chat."""
 
     def __init__(
         self,
+        user: User = OWNER_USER,
         notes_store: NotesStore | None = None,
         skill_registry: SkillRegistry | None = None,
     ) -> None:
         self._client = anthropic.Anthropic()
+        self._user = user
         self._notes = notes_store or NotesStore()
         self._skills = skill_registry or SkillRegistry()
 
@@ -118,15 +123,16 @@ class ShelbyAgent:
         msgs = list(messages)
         usage = TokenUsage(model=model)
         system = system_blocks()
-        tools = _cached_tools()
+        tools = _cached_tools(self._user)
 
         for _ in range(max_iterations):
             # A tool-use loop appends a tool_result every round, so re-check the
             # input budget each iteration.
-            msgs = fit_to_budget(self._client, model, system, tools, msgs)
+            msgs = fit_to_budget(self._client, model, system, tools or None, msgs)
 
+            # A user who may use no tools gets a plain chat; the API rejects an empty tools list.
             response = self._client.messages.create(
-                model=model, max_tokens=2048, system=system, messages=msgs, tools=tools,
+                model=model, max_tokens=2048, system=system, messages=msgs, **({"tools": tools} if tools else {}),
             )
             usage.add(response.usage)
 
@@ -140,7 +146,7 @@ class ShelbyAgent:
                     "tool_use_id": block.id,
                     "content": str(dispatch(
                         block.name, block.input,
-                        notes_store=self._notes, skill_registry=self._skills, outbox=collect_files,
+                        notes_store=self._notes, skill_registry=self._skills, outbox=collect_files, user=self._user,
                     )),
                 }
                 for block in response.content if block.type == "tool_use"

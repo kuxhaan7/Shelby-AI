@@ -8,7 +8,7 @@ import re
 
 from pydantic import BaseModel, ValidationError
 
-from .. import llm
+from .. import llm, routing
 from ..prompts import RAG_ANSWER_PROMPT
 from .retriever import retrieve
 
@@ -107,6 +107,7 @@ def answer(
     # cache=True is safe here: the retrieved sources are part of the prompt, so who may see
     # what is already baked into the cache key. A public and an owner prompt never match.
     reply = llm.complete(
+        model=routing.choose_model(question, hits),
         system=RAG_ANSWER_PROMPT,
         messages=[{"role": "user", "content": f"Sources:\n\n{_format_sources(hits)}\n\nQuestion: {question}"}],
         cache=True,

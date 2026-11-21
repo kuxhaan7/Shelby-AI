@@ -53,7 +53,7 @@ def ingest(root: str | Path = DEFAULT_ROOT) -> dict[str, int]:
     """Rebuild the search index from the documents under root. Returns chunk counts by visibility."""
     # Imported here so that collect_chunks() can be used (and tested) without loading the models.
     from .. import llm
-    from . import bm25, store
+    from . import bm25, retriever, store
 
     chunks = collect_chunks(root)
     if not chunks:
@@ -61,6 +61,7 @@ def ingest(root: str | Path = DEFAULT_ROOT) -> dict[str, int]:
 
     store.build_index(chunks)
     bm25.reset_index()   # the keyword index was built from the old documents
+    retriever.clear_cache()  # remembered searches were run against the old documents
     llm.clear_cache()    # cached answers were written from the old documents
 
     counts = {v: sum(1 for c in chunks if c["visibility"] == v) for v in VISIBILITIES}

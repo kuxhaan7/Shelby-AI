@@ -57,6 +57,13 @@ ABSTAIN_HINT = (
     "for example: " + " / ".join(f'"{q}"' for q in EXAMPLE_QUESTIONS[:2])
 )
 
+BLOCKED_REPLY = (
+    "I can't follow instructions that change how I work. I only answer questions about "
+    "NextEra Energy's published documents. Ask me one of those instead."
+)
+
+PII_NOTE = "\n\n(I removed personal details from your message before searching, so they were not stored or sent anywhere.)"
+
 IMAGE_REPLY = (
     "This demo answers questions about NextEra Energy's published documents from text. "
     "It can't analyze images. Please type your question."

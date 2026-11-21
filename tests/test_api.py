@@ -323,3 +323,90 @@ def test_webhook_rejects_oversized_payloads(client):
 def test_voice_endpoints_report_missing_key(client):
     assert client.post("/tts", json={"text": "hello"}).status_code == 503
     assert client.post("/stt", files={"audio": ("a.webm", b"data", "audio/webm")}).status_code == 503
+
+
+# ── guardrails over HTTP ─────────────────────────────────────────────────────
+
+def test_too_many_chat_requests_get_429_with_a_wait_time(client, monkeypatch):
+    monkeypatch.setenv("SHELBY_RATE_LIMIT_PER_MIN", "2")
+    with fake_answer():
+        assert [chat(client, "storm plan?").status_code for _ in range(2)] == [200, 200]
+        blocked = chat(client, "storm plan?")
+    assert blocked.status_code == 429 and int(blocked.headers["Retry-After"]) > 0
+
+
+def test_the_owner_is_not_rate_limited(client, monkeypatch):
+    monkeypatch.setenv("SHELBY_RATE_LIMIT_PER_MIN", "1")
+    with fake_answer():
+        codes = [client.post("/chat", headers=OWNER,
+                             json={"messages": [{"role": "user", "content": "storm plan?"}]}).status_code
+                 for _ in range(3)]
+    assert codes == [200, 200, 200]
+
+
+def test_the_voice_routes_share_the_rate_limit(client, monkeypatch):
+    monkeypatch.setenv("SHELBY_RATE_LIMIT_PER_MIN", "1")
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    assert client.post("/tts", json={"text": "hi"}).status_code == 503   # allowed in, then unavailable
+    assert client.post("/tts", json={"text": "hi"}).status_code == 429
+
+
+def test_the_chat_stops_when_the_daily_spend_cap_is_reached(client, monkeypatch):
+    monkeypatch.setattr(main.spend_cap, "exceeded", lambda: True)
+    with fake_answer(error=AssertionError("must not search")):
+        r = chat(client, "storm plan?")
+    assert r.status_code == 503 and "usage limit" in r.json()["detail"]
+
+
+def test_personal_details_never_reach_the_search(client):
+    with fake_answer() as calls:
+        body = chat(client, "I am jane@example.com. How many customers does FPL serve?").json()
+    assert "jane@example.com" not in calls[0]["question"]
+    assert "removed personal details" in body["reply"]
+
+
+# ── observability over HTTP ──────────────────────────────────────────────────
+
+def test_every_response_carries_a_request_id(client):
+    first, second = client.get("/health"), client.get("/health")
+    assert len(first.headers["X-Request-ID"]) == 32
+    assert first.headers["X-Request-ID"] != second.headers["X-Request-ID"]
+
+
+def test_a_well_formed_request_id_from_the_caller_is_kept(client):
+    assert client.get("/health", headers={"X-Request-ID": "trace-1234abcd"}).headers["X-Request-ID"] == "trace-1234abcd"
+
+
+def test_a_malformed_request_id_is_replaced(client):
+    bad = "x\ninjected: header"
+    r = client.get("/health", headers={"X-Request-ID": "short"})
+    assert r.headers["X-Request-ID"] != "short" and len(r.headers["X-Request-ID"]) == 32
+    assert bad not in r.headers["X-Request-ID"]
+
+
+def test_log_lines_carry_the_request_id(client, caplog):
+    import logging
+    from shelby.observability import RequestIdFilter
+    caplog.handler.addFilter(RequestIdFilter())
+    with caplog.at_level(logging.INFO, logger="shelby.api.main"):
+        client.get("/health", headers={"X-Request-ID": "trace-1234abcd"})
+    assert any(getattr(r, "request_id", "") == "trace-1234abcd" and "request GET /health" in r.getMessage()
+               for r in caplog.records)
+
+
+def test_metrics_are_owner_only(client):
+    assert client.get("/admin/metrics").status_code == 401
+    assert client.get("/admin/metrics", headers=OWNER).status_code == 200
+
+
+def test_metrics_count_requests_by_route_pattern_and_chat_outcomes(client):
+    with fake_answer():
+        chat(client, "storm plan?")
+    chat(client, "hi")
+    client.delete("/webhooks/some-name")
+    body = client.get("/admin/metrics", headers=OWNER).json()
+    assert body["events"]["chat.answer"] == 1 and body["events"]["chat.small_talk"] == 1
+    assert body["requests"]["POST /chat 200"] == 2
+    assert "DELETE /webhooks/{name} 401" in body["requests"]      # the pattern, not each raw URL
+    assert body["latency"]["POST /chat"]["count"] == 2
+    assert "spend_today_usd" in body and "calls" in body["llm"]

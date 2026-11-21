@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+import time
+import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,16 +19,19 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from .. import public_chat
+from .. import llm, public_chat
+from ..guardrails import rate_limiter, spend_cap
 from ..memory.notes import NotesStore
+from ..observability import configure_logging, metrics, request_id_var
 from ..scheduler import HeartbeatScheduler
 from ..skills.registry import SkillRegistry
 from ..webhooks import registry as webhooks
 from .google_login import router as auth_router
-from .rbac import Permission, User, current_user, require, visibilities_for
+from .rbac import Permission, Role, User, current_user, require, visibilities_for
 from .models import ChatRequest, ChatResponse, TTSRequest, WebhookCreateRequest
 
 log = logging.getLogger(__name__)
+configure_logging()
 
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_WEBHOOK_BYTES = 1024 * 1024
@@ -58,6 +64,33 @@ app = FastAPI(
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(auth_router)
+
+
+# ── Request IDs and timing ───────────────────────────────────────────────────
+
+_REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
+
+
+@app.middleware("http")
+async def observe(request: Request, call_next):
+    """Give every request an ID (the caller's X-Request-ID if it is well formed), return it
+    in the response, and log and count each request with its route, status and duration."""
+    supplied = request.headers.get("x-request-id", "")
+    request_id = supplied if _REQUEST_ID.fullmatch(supplied) else uuid.uuid4().hex
+    token = request_id_var.set(request_id)
+    started = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    finally:
+        seconds = time.perf_counter() - started
+        route = getattr(request.scope.get("route"), "path", "unmatched")  # the pattern, not the raw URL
+        metrics.record_request(request.method, route, status, seconds)
+        log.info("request %s %s -> %d in %.3fs", request.method, request.url.path, status, seconds)
+        request_id_var.reset(token)
 
 
 # ── Web UI and health ────────────────────────────────────────────────────────
@@ -122,8 +155,33 @@ def _error_status(exc: Exception) -> tuple[int, str]:
     return 500, f"Unexpected error: {exc}"
 
 
+def guard_chat(request: Request, user: User = Depends(current_user)) -> User:
+    """Before any chat work: stop floods and runaway spend. The owner is exempt from the rate limit."""
+    if spend_cap.exceeded():
+        metrics.incr("guard.spend_cap")
+        raise HTTPException(503, "Shelby has reached today's usage limit. Please try again tomorrow.")
+    if user.role is not Role.OWNER:
+        caller = user.id if user.role is not Role.ANONYMOUS else (request.client.host if request.client else "unknown")
+        wait = rate_limiter.check(caller)
+        if wait:
+            metrics.incr("guard.rate_limited")
+            raise HTTPException(429, f"Too many requests. Try again in {int(wait)} seconds.",
+                                headers={"Retry-After": str(int(wait))})
+    return user
+
+
+def _record_reply(reply: public_chat.PublicReply) -> None:
+    metrics.incr(f"chat.{reply.kind}")
+    if reply.pii_redacted:
+        metrics.incr("guard.pii_redacted", reply.pii_redacted)
+    if reply.cache_hit:
+        metrics.incr("chat.cache_hit")
+    log.info("chat kind=%s model=%s cost=$%.5f cache_hit=%s pii_redacted=%d",
+             reply.kind, reply.model, reply.cost_usd, reply.cache_hit, reply.pii_redacted)
+
+
 @app.post("/chat", response_model=ChatResponse)
-async def chat(req: ChatRequest, user: User = Depends(current_user)):
+async def chat(req: ChatRequest, user: User = Depends(guard_chat)):
     """Web chat: answers only from the loaded documents, with citations.
 
     It has no tools and no memory. Which documents it may search depends on the caller's
@@ -140,6 +198,7 @@ async def chat(req: ChatRequest, user: User = Depends(current_user)):
         log.exception("Chat request failed")
         status, detail = _error_status(exc)
         raise HTTPException(status, detail)
+    _record_reply(reply)
     return ChatResponse(
         reply=reply.text, model=reply.model, grounded=reply.grounded,
         abstained=reply.abstained, citations=reply.citations,
@@ -147,7 +206,7 @@ async def chat(req: ChatRequest, user: User = Depends(current_user)):
 
 
 @app.post("/chat/stream")
-async def chat_stream(req: ChatRequest, user: User = Depends(current_user)):
+async def chat_stream(req: ChatRequest, user: User = Depends(guard_chat)):
     """Like /chat, as server-sent events ending with [DONE]. The answer is sent in one piece,
     because it is checked against the documents before any of it is shown."""
     messages = [m.model_dump() for m in req.messages]
@@ -156,6 +215,7 @@ async def chat_stream(req: ChatRequest, user: User = Depends(current_user)):
     async def events() -> AsyncGenerator[str, None]:
         try:
             reply = await run_in_threadpool(lambda: public_chat.respond(messages, allowed))
+            _record_reply(reply)
             # A server-sent event is one "data:" line per line of text.
             yield "".join(f"data: {line}\n" for line in reply.text.split("\n")) + "\n"
         except Exception as exc:
@@ -168,7 +228,7 @@ async def chat_stream(req: ChatRequest, user: User = Depends(current_user)):
 
 # ── Voice (ElevenLabs) ───────────────────────────────────────────────────────
 
-@app.post("/stt")
+@app.post("/stt", dependencies=[Depends(guard_chat)])
 async def stt(audio: UploadFile = File(...)):
     """Transcribe a browser mic recording to text."""
     if not os.getenv("ELEVENLABS_API_KEY"):
@@ -184,7 +244,7 @@ async def stt(audio: UploadFile = File(...)):
     return {"text": text}
 
 
-@app.post("/tts")
+@app.post("/tts", dependencies=[Depends(guard_chat)])
 async def tts(req: TTSRequest):
     """Turn Shelby's reply into an MP3 the browser can play."""
     if not os.getenv("ELEVENLABS_API_KEY"):
@@ -278,3 +338,9 @@ async def admin_overview():
         "skills": skills.list(),
         "webhooks": webhooks.list_webhooks(),
     })
+
+
+@app.get("/admin/metrics", dependencies=[Depends(require(Permission.VIEW_ADMIN))])
+async def admin_metrics():
+    """Request counts, latencies, guardrail events and model spend since the server started."""
+    return {**metrics.snapshot(), "llm": llm.stats(), "spend_today_usd": round(spend_cap.spent_today(), 5)}

@@ -4,9 +4,8 @@ Routes never look at a role name. They ask for a Permission, and ROLE_PERMISSION
 is the one table that says which roles hold it. Deny by default: a role holds only what
 is listed for it.
 
-Today the only way to become the owner is the SHELBY_OWNER_TOKEN bearer token. Google
-login will add `viewer` and a second way to be `owner`; `current_user` is the one place
-that will change when it does.
+The owner token (SHELBY_OWNER_TOKEN) and Google login are the two ways in; `current_user`
+is the one place that decides who is calling.
 """
 
 from __future__ import annotations
@@ -34,6 +33,11 @@ class Permission(str, Enum):
     SEARCH_PUBLIC_DOCS = "search_public_docs"
     USE_OWN_MEMORY = "use_own_memory"
     SEARCH_OWNER_DOCS = "search_owner_docs"
+    # Agent tools. Today only the owner has an agent, so only the owner holds these.
+    USE_WEB_SEARCH = "use_web_search"
+    MANAGE_MEMORY = "manage_memory"   # the owner's single shared memory (viewers get USE_OWN_MEMORY later)
+    USE_SKILLS = "use_skills"
+    SEND_FILES = "send_files"
     MANAGE_WEBHOOKS = "manage_webhooks"
     VIEW_ADMIN = "view_admin"
 
@@ -58,6 +62,7 @@ class User:
 
 
 ANONYMOUS_USER = User(id="anonymous", role=Role.ANONYMOUS)
+OWNER_USER = User(id="owner", role=Role.OWNER)
 
 
 def visibilities_for(user: User) -> list[str]:
@@ -81,7 +86,7 @@ def current_user(
     expected = os.getenv("SHELBY_OWNER_TOKEN", "")
     scheme, _, supplied = (authorization or "").partition(" ")
     if expected and scheme.lower() == "bearer" and hmac.compare_digest(supplied.encode(), expected.encode()):
-        return User(id="owner", role=Role.OWNER)
+        return OWNER_USER
 
     data = unsign(session, SESSION_SALT, session_max_age())
     if data:
@@ -103,4 +108,5 @@ def require(permission: Permission):
             raise HTTPException(401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"})
         raise HTTPException(403, "You don't have permission to do that.")
 
+    dependency.permission = permission  # lets a test check that every route is protected
     return dependency
