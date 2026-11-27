@@ -1,18 +1,21 @@
-# Remote state lives in a GCS bucket so multiple people (or CI) can share it
-# and Terraform state isn't sitting on your laptop where it can get lost.
+# Terraform state lives in a GCS bucket, so every computer (or CI) works from the
+# same copy and it isn't lost with a laptop.
 #
-# Chicken-and-egg: the bucket has to exist before the backend can point at it.
-# So the flow is:
-#   1. First apply runs with LOCAL state (this block commented out).
-#   2. That first apply creates the state bucket (see main.tf).
-#   3. Uncomment this block, set the bucket name, then run:
-#         terraform init -migrate-state
-#      Terraform copies your local .tfstate into GCS and hands over.
-#   4. Delete the local terraform.tfstate — GCS is the source of truth now.
+# The bucket name contains the project id, so it isn't written here. Give it once
+# per computer when initialising:
+#
+#   terraform init -backend-config="bucket=shelby-tfstate-<your-project-id>"
+#
+# Moving from local state (first time only): run the same command with
+# -migrate-state added and answer "yes". Terraform copies the local
+# terraform.tfstate into the bucket. Once `terraform plan` shows no changes,
+# the local terraform.tfstate and .backup files can be deleted.
+#
+# Brand-new project: the bucket is created by the first apply (see main.tf), so
+# that apply has to run with this block commented out, then migrate as above.
 
-# terraform {
-#   backend "gcs" {
-#     bucket = "shelby-tfstate-<your-project-id>"
-#     prefix = "shelby"
-#   }
-# }
+terraform {
+  backend "gcs" {
+    prefix = "shelby"
+  }
+}
