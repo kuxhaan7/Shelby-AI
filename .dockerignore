@@ -1,0 +1,34 @@
+# Keep secrets, local environments and private data OUT of the Docker image.
+# Without this file, the Dockerfile's `COPY . .` copies everything below into the image,
+# and anyone who can pull the image from Artifact Registry can read it.
+# Real keys reach Cloud Run from Secret Manager at run time, never through the image.
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+terraform/
+**/*.tfstate*
+**/*.tfvars
+
+# Local environments, tooling and caches
+my_env/
+.venv/
+.git/
+.claude/
+.vscode/
+logs/
+evals_results/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+tests/
+
+# Runtime data: only the public documents and the search index ship in the image.
+# Owner documents, memory, skills and webhooks live in the mounted /data bucket.
+data/*
+!data/qdrant
+!data/docs
+data/docs/*
+!data/docs/public

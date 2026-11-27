@@ -41,7 +41,10 @@ class FakeClient:
     script: list = []
     chunks: list = []
 
+    last = None  # the most recent instance, so tests can see what the agent sent
+
     def __init__(self):
+        FakeClient.last = self
         self.calls = []
         self.messages = SimpleNamespace(create=self._create, stream=self._stream)
 
@@ -69,6 +72,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.delenv("GOOGLE_SITE_VERIFICATION", raising=False)
     monkeypatch.setattr("shelby.agent.anthropic.Anthropic", FakeClient)
     FakeClient.script, FakeClient.chunks = [], []
+    monkeypatch.setattr(main, "_owner_agent", None)  # each test gets a fresh agent and stores
     with TestClient(main.app) as c:
         yield c
 
@@ -165,11 +169,44 @@ def test_anonymous_visitors_can_only_search_public_documents(client):
     assert calls[0]["visibility"] == ["public"]
 
 
-def test_the_owner_also_searches_owner_documents(client):
-    with fake_answer() as calls:
-        client.post("/chat", json={"messages": [{"role": "user", "content": "What is in my notes?"}]},
-                    headers=OWNER)
-    assert calls[0]["visibility"] == ["public", "owner"]
+def owner_chat(client, content="hi"):
+    return client.post("/chat", headers=OWNER, json={"messages": [{"role": "user", "content": content}]})
+
+
+def test_the_owner_gets_the_full_agent_not_the_document_chat(client):
+    FakeClient.script = [reply("end_turn", text("Hey Kush."))]
+    with fake_answer(error=AssertionError("the owner must not get the document chat")):
+        body = owner_chat(client, "hi").json()
+    assert body["reply"] == "Hey Kush." and body["grounded"] is False
+    offered = {t["name"] for t in FakeClient.last.calls[0]["tools"]}
+    assert {"web_search", "read_memory", "learn_skill", "search_documents"} <= offered
+
+
+def test_the_owner_agent_can_use_its_tools(client):
+    FakeClient.script = [reply("tool_use", tool_use("calculate", {"expression": "6 * 7"})),
+                         reply("end_turn", text("It's 42."))]
+    assert owner_chat(client, "what is 6 times 7?").json()["reply"] == "It's 42."
+    tool_result = FakeClient.last.calls[1]["messages"][-1]["content"][0]
+    assert tool_result["type"] == "tool_result" and tool_result["content"] == "42"
+
+
+def test_a_viewer_still_gets_the_document_chat(client):
+    from shelby.api.rbac import Role, User, current_user
+    main.app.dependency_overrides[current_user] = lambda: User(id="v", role=Role.VIEWER, email="v@x.com")
+    try:
+        with fake_answer() as calls:
+            chat(client, "How does FPL prepare for storms?")
+    finally:
+        main.app.dependency_overrides.clear()
+    assert calls[0]["visibility"] == ["public"]
+
+
+def test_the_owner_agents_spend_counts_toward_the_daily_cap(client):
+    from shelby import llm
+    before = llm.stats()["cost_usd"]
+    FakeClient.script = [reply("end_turn", text("ok"))]
+    owner_chat(client)
+    assert llm.stats()["cost_usd"] > before
 
 
 def test_a_visitor_cannot_choose_their_own_visibility(client):
@@ -337,10 +374,8 @@ def test_too_many_chat_requests_get_429_with_a_wait_time(client, monkeypatch):
 
 def test_the_owner_is_not_rate_limited(client, monkeypatch):
     monkeypatch.setenv("SHELBY_RATE_LIMIT_PER_MIN", "1")
-    with fake_answer():
-        codes = [client.post("/chat", headers=OWNER,
-                             json={"messages": [{"role": "user", "content": "storm plan?"}]}).status_code
-                 for _ in range(3)]
+    FakeClient.script = [reply("end_turn", text("ok")) for _ in range(3)]
+    codes = [owner_chat(client, "storm plan?").status_code for _ in range(3)]
     assert codes == [200, 200, 200]
 
 
@@ -410,3 +445,65 @@ def test_metrics_count_requests_by_route_pattern_and_chat_outcomes(client):
     assert "DELETE /webhooks/{name} 401" in body["requests"]      # the pattern, not each raw URL
     assert body["latency"]["POST /chat"]["count"] == 2
     assert "spend_today_usd" in body and "calls" in body["llm"]
+
+
+# ── files: CSV upload and downloads (owner only) ─────────────────────────────
+
+MESSY_CSV = b"id,state,amount\n1,CA,$1,200.00\n2,ca,$30.00\n2,ca,$30.00\n3,TX,\n"
+
+
+def test_the_owner_can_upload_a_csv_and_the_agent_gets_its_path(client, tmp_path):
+    r = client.post("/files", headers=OWNER, files={"file": ("sales report.csv", MESSY_CSV)})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["name"] == "sales_report.csv" and body["bytes"] == len(MESSY_CSV)
+    assert (tmp_path / "uploads" / "sales_report.csv").read_bytes() == MESSY_CSV
+    assert body["path"] == str((tmp_path / "uploads" / "sales_report.csv").resolve())
+
+
+def test_only_the_owner_can_upload(client):
+    from shelby.api.rbac import Role, User, current_user
+    assert client.post("/files", files={"file": ("a.csv", b"x\n1\n")}).status_code == 401
+    main.app.dependency_overrides[current_user] = lambda: User(id="v", role=Role.VIEWER, email="v@x.com")
+    try:
+        assert client.post("/files", files={"file": ("a.csv", b"x\n1\n")}).status_code == 403
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_uploads_must_be_small_non_empty_csvs_with_a_plain_name(client, tmp_path, monkeypatch):
+    def up(name, data=b"x\n1\n"):
+        return client.post("/files", headers=OWNER, files={"file": (name, data)})
+
+    assert up("notes.txt").status_code == 400
+    assert up("empty.csv", b"").status_code == 400
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 10)
+    assert up("big.csv", b"x" * 11).status_code == 413
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 1024)
+    assert up("../../escape.csv").json()["name"] == "escape.csv"  # folders are dropped
+    assert not (tmp_path.parent / "escape.csv").exists()
+
+
+def test_downloads_come_only_from_the_outbox(client, tmp_path):
+    (tmp_path / "outbox").mkdir(exist_ok=True)
+    (tmp_path / "outbox" / "clean.csv").write_text("a\n1\n")
+    (tmp_path / "memory.json").write_text("{}")
+    assert client.get("/files/clean.csv").status_code == 401
+    r = client.get("/files/clean.csv", headers=OWNER)
+    assert r.status_code == 200 and r.text == "a\n1\n"
+    assert "attachment" in r.headers["content-disposition"]
+    assert client.get("/files/memory.json", headers=OWNER).status_code == 404
+    assert client.get("/files/..%2Fmemory.json", headers=OWNER).status_code == 404
+
+
+def test_the_agent_repairs_an_uploaded_csv_and_the_reply_links_the_result(client, tmp_path):
+    pytest.importorskip("langgraph")
+    path = client.post("/files", headers=OWNER, files={"file": ("sales.csv", MESSY_CSV)}).json()["path"]
+    FakeClient.script = [reply("tool_use", tool_use("repair_dataset", {"path": path})),
+                         reply("end_turn", text("Cleaned it."))]
+    body = owner_chat(client, f"[Uploaded file: sales.csv at {path}]\n\nfix this").json()
+    assert body["reply"] == "Cleaned it."
+    names = [f["name"] for f in body["files"]]
+    assert "sales_clean.csv" in names and all(f["url"] == f"/files/{f['name']}" for f in body["files"])
+    assert client.get("/files/sales_clean.csv", headers=OWNER).status_code == 200
+

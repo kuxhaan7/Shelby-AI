@@ -103,11 +103,11 @@ def test_memory_round_trip():
 # ── send_file ────────────────────────────────────────────────────────────────
 
 def test_send_file_only_from_data_dir(tmp_path, monkeypatch):
-    from shelby.tools import files
+    from shelby import paths
 
     data_dir = tmp_path / "data"
     data_dir.mkdir()
-    monkeypatch.setattr(files, "DATA_DIR", data_dir)
+    monkeypatch.setattr(paths, "DATA_DIR", data_dir)
     inside, outside = data_dir / "a.txt", tmp_path / "b.txt"
     inside.write_text("x")
     outside.write_text("y")
@@ -118,3 +118,21 @@ def test_send_file_only_from_data_dir(tmp_path, monkeypatch):
     assert "outside the data directory" in dispatch("send_file", {"path": str(outside)}, outbox=outbox)
     assert "No file found" in dispatch("send_file", {"path": str(data_dir / "nope")}, outbox=outbox)
     assert "no delivery channel" in dispatch("send_file", {"path": str(inside)})
+
+
+def test_send_file_blocks_escapes_and_accepts_data_relative_paths(tmp_path, monkeypatch):
+    from shelby import paths
+
+    data_dir = tmp_path / "data"
+    (data_dir / "outbox").mkdir(parents=True)
+    monkeypatch.setattr(paths, "DATA_DIR", data_dir)
+    monkeypatch.chdir(tmp_path / "data" / "outbox")
+    (data_dir / "outbox" / "a.csv").write_text("x")
+    (tmp_path / "secret.txt").write_text("y")
+    (data_dir / "link.txt").symlink_to(tmp_path / "secret.txt")
+
+    outbox: list[str] = []
+    assert "Queued" in dispatch("send_file", {"path": "outbox/a.csv"}, outbox=outbox)
+    assert "outside the data directory" in dispatch("send_file", {"path": "../../secret.txt"}, outbox=outbox)
+    assert "outside the data directory" in dispatch("send_file", {"path": str(data_dir / "link.txt")}, outbox=outbox)
+    assert len(outbox) == 1

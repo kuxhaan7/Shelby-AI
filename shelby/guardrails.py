@@ -14,6 +14,8 @@ a multi-server deployment needs a shared store (e.g. Redis).
 Settings (environment):
     SHELBY_RATE_LIMIT_PER_MIN    chat requests per caller per minute (default 10; 0 = off)
     SHELBY_DAILY_SPEND_CAP_USD   model spend per UTC day (default 5; 0 = off)
+    SHELBY_TRUSTED_PROXY_HOPS    proxies in front of Shelby that add to X-Forwarded-For
+                                 (default 0 = use the connection's address; Cloud Run = 1)
 """
 
 from __future__ import annotations
@@ -120,6 +122,20 @@ class RateLimiter:
     def reset(self) -> None:
         with self._lock:
             self._calls.clear()
+
+
+def client_ip(peer: str | None, forwarded_for: str | None) -> str:
+    """The visitor's address, for the rate limit.
+
+    Behind a proxy (Cloud Run), every connection comes from the proxy, so the real address is
+    in X-Forwarded-For. A visitor can put anything at the START of that header, but each
+    trusted proxy appends the address it saw at the END. So count `hops` entries back from
+    the end: that one was written by our own proxy and can't be faked."""
+    hops = int(os.getenv("SHELBY_TRUSTED_PROXY_HOPS", "0"))
+    entries = [e.strip() for e in (forwarded_for or "").split(",") if e.strip()]
+    if hops > 0 and len(entries) >= hops:
+        return entries[-hops]
+    return peer or "unknown"
 
 
 # ── Daily spend cap ──────────────────────────────────────────────────────────

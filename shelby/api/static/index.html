@@ -173,6 +173,13 @@ body {
   border: none; background: rgba(20,19,18,.72); color: #fff; font-size: 11px; line-height: 1;
   cursor: pointer; display: grid; place-items: center; padding: 0; }
 .attach-x:hover { background: var(--danger); }
+.attach-file { position: relative; display: flex; align-items: center; gap: 6px; height: 58px;
+  padding: 0 30px 0 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface);
+  font-size: 13px; max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.msg-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.msg-files a { font-size: 13px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border);
+  color: var(--accent); text-decoration: none; }
+.msg-files a:hover { border-color: var(--accent); }
 .msg-img { max-width: min(280px, 100%); border-radius: 10px; border: 1px solid var(--border);
   display: block; margin-top: 8px; }
 .dropzone { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
@@ -275,8 +282,8 @@ body {
   <div class="inbar-wrap">
     <div id="attach-tray" class="attach-tray"></div>
     <div class="inbar">
-      <input type="file" id="file-input" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
-      <button id="file-btn" class="iobtn" title="Attach an image">
+      <input type="file" id="file-input" accept="image/png,image/jpeg,image/gif,image/webp,.csv,.gz" multiple hidden>
+      <button id="file-btn" class="iobtn" title="Attach an image (or, signed in as owner, a CSV)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
       </button>
       <button id="mic-btn" class="iobtn" title="Record voice">
@@ -291,7 +298,7 @@ body {
   <div class="hint">Enter to send · Shift+Enter for newline · paste or drop an image · powered by Claude</div>
 </div>
 
-<div id="dropzone" class="dropzone" hidden><div>Drop image to attach</div></div>
+<div id="dropzone" class="dropzone" hidden><div>Drop an image (or a CSV) to attach</div></div>
 
 <!-- ── Admin panel ───────────────────────────────────────────────── -->
 <div id="admin-modal" class="modal" hidden>
@@ -401,6 +408,9 @@ const MAX_IMAGE_DIM=1568;               // downscale beyond this; larger buys no
 const OK_IMAGE_TYPES=['image/png','image/jpeg','image/gif','image/webp'];
 const attachTray=document.getElementById('attach-tray');
 let pending=[];   // [{media_type, data(base64), url(objectURL)}]
+let pendingFiles=[];   // uploaded CSVs: [{name, path}] (owner only)
+let isOwner=false;
+const isCsv=f=>/\.csv(\.gz)?$/i.test(f.name);
 
 function renderTray(){
   attachTray.innerHTML='';
@@ -410,6 +420,28 @@ function renderTray(){
     d.querySelector('.attach-x').onclick=()=>{URL.revokeObjectURL(p.url);pending.splice(i,1);renderTray();};
     attachTray.appendChild(d);
   });
+  pendingFiles.forEach((f,i)=>{
+    const d=document.createElement('div'); d.className='attach-file'; d.title=f.path;
+    d.textContent='📎 '+f.name;
+    const x=document.createElement('button'); x.className='attach-x'; x.setAttribute('aria-label','Remove'); x.textContent='✕';
+    x.onclick=()=>{pendingFiles.splice(i,1);renderTray();};
+    d.appendChild(x); attachTray.appendChild(d);
+  });
+}
+
+/* CSVs go to the server first (owner only); the message then tells Shelby where the file is. */
+async function addCsvs(files){
+  for(const f of files){
+    if(!isOwner){ add('shelby','<strong>Sign in as the owner to upload data files.</strong>'); continue; }
+    const fd=new FormData(); fd.append('file',f,f.name);
+    try{
+      const r=await fetch('/files',{method:'POST',body:fd});
+      if(!r.ok){const x=await r.json().catch(()=>({detail:r.statusText}));throw new Error(x.detail||r.status);}
+      pendingFiles.push(await r.json());
+    }catch(e){ add('shelby',`<strong>Could not upload ${esc(f.name)}</strong><br>${esc(String(e.message||e))}`); }
+  }
+  renderTray();
+  input.focus();
 }
 
 /* Downscale large images in-browser so we stay under Claude's limits and
@@ -453,23 +485,29 @@ const input=document.getElementById('input'), sendBtn=document.getElementById('s
 async function send(){
   if(loading)return;
   const text=input.value.trim();
-  if(!text && !pending.length)return;
+  if(!text && !pending.length && !pendingFiles.length)return;
   input.value=''; input.style.height='auto';
+
+  // Uploaded CSVs reach Shelby as a note with each file's path.
+  const ups=pendingFiles.slice();
+  const fileNote=ups.map(f=>`[Uploaded file: ${f.name} at ${f.path}]`).join('\n');
+  const asked=text||(ups.length?'Inspect this dataset.':'');
+  const full=fileNote?`${fileNote}\n\n${asked}`:asked;
 
   // Claude's native shape: image blocks first, then the text block.
   const imgs=pending.slice();
   const content = imgs.length
     ? [...imgs.map(p=>({type:'image',source:{type:'base64',media_type:p.media_type,data:p.data}})),
-       {type:'text',text:text||'What do you see in this image?'}]
-    : text;
+       {type:'text',text:full||'What do you see in this image?'}]
+    : full;
 
-  const w=add('user',text||'(image)');
+  const w=add('user',[asked||(imgs.length?'(image)':''),...ups.map(f=>'📎 '+f.name)].filter(Boolean).join('\n'));
   for(const p of imgs){
     const im=document.createElement('img'); im.className='msg-img'; im.src=p.url;
     w.querySelector('.bubble').appendChild(im);
   }
   pending.forEach(p=>{ if(p.url.startsWith('blob:'))URL.revokeObjectURL(p.url); });
-  pending=[]; renderTray(); sb();
+  pending=[]; pendingFiles=[]; renderTray(); sb();
 
   history.push({role:'user',content});
   think(imgs.length?'looking at the image':'thinking'); loading=true; setBusy(true);
@@ -479,6 +517,11 @@ async function send(){
     clearTimeout(slow); unthink();
     if(!r.ok){const x=await r.text().catch(()=>r.statusText);throw new Error(`${r.status} ${x.slice(0,180)}`);}
     const d=await r.json(); const wr=add('shelby',md(d.reply),`model: ${d.model}`); history.push({role:'assistant',content:d.reply});
+    if(d.files?.length){
+      const box=document.createElement('div'); box.className='msg-files';
+      for(const f of d.files){ const a=document.createElement('a'); a.href=f.url; a.download=f.name; a.textContent='⬇ '+f.name; box.appendChild(a); }
+      wr.querySelector('.bubble').appendChild(box);
+    }
   }catch(e){clearTimeout(slow);unthink();add('shelby',`<strong>Error</strong><br>${esc(String(e))}`);}
   finally{loading=false;setBusy(false);input.focus();}
 }
@@ -492,6 +535,8 @@ fileInput.onchange=async()=>{
   if(!files.length)return;
   const images=files.filter(f=>OK_IMAGE_TYPES.includes(f.type));
   if(images.length)await addImages(images);
+  const csvs=files.filter(isCsv);
+  if(csvs.length)await addCsvs(csvs);
 };
 
 /* Paste an image straight into the composer, like Claude. */
@@ -517,6 +562,8 @@ document.addEventListener('drop',e=>{
   const files=[...(e.dataTransfer?.files||[])];
   const images=files.filter(f=>OK_IMAGE_TYPES.includes(f.type));
   if(images.length)addImages(images);
+  const csvs=files.filter(isCsv);
+  if(csvs.length)addCsvs(csvs);
 });
 
 /* ── Voice output (TTS) ─────────────────────────────────────── */
@@ -672,6 +719,10 @@ const loginBtn=document.getElementById('login-btn');
 fetch('/auth/me').then(r=>r.json()).then(me=>{
   if(!me.email)return;                       // not signed in: the button stays "Sign in"
   loginBtn.textContent='Sign out';
+  isOwner = me.role==='owner';
+  // Tell the user which Shelby they're talking to: the owner gets the full agent.
+  const st=document.querySelector('.status');
+  if(st && st.lastChild) st.lastChild.textContent = me.role==='owner' ? 'owner · full agent' : `${me.role} · documents`;
   loginBtn.title=`Signed in as ${me.email} (${me.role})`;
   loginBtn.onclick=async()=>{await fetch('/auth/logout',{method:'POST'});location.reload();};
 }).catch(()=>{});

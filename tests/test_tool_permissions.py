@@ -38,6 +38,15 @@ def test_other_roles_are_offered_only_harmless_tools(user):
     ("run_skill", {"name": "n"}),
     ("list_skills", {}),
     ("send_file", {"path": "x"}),
+    ("inspect_dataset", {"path": "x"}),
+    ("repair_dataset", {"path": "x"}),
+    ("data_quality_demo", {}),
+    ("check_schema_drift", {"path": "x"}),
+    ("list_schema_baselines", {}),
+    ("reset_schema_baseline", {"path": "x"}),
+    ("schedule_task", {"name": "n", "cron": "* * * * *", "skill_name": "s"}),
+    ("list_tasks", {}),
+    ("cancel_task", {"name": "n"}),
 ])
 def test_a_viewer_is_refused_even_if_the_model_asks_for_the_tool(tool, args):
     assert dispatch(tool, args, user=VIEWER).startswith("Permission denied")

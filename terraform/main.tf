@@ -68,10 +68,16 @@ module "tenant" {
   image           = var.image
   shelby_model    = var.shelby_model
   managed_secrets = var.managed_secrets
+  owner_emails    = var.owner_emails
+  viewer_emails   = var.viewer_emails
+  min_instances   = var.min_instances
+  memory          = var.memory
+  cpu_always_on   = var.cpu_always_on
 
   # Per-tenant maps default to empty — a tenant only gets a custom domain or
   # verification code if you set one explicitly.
   custom_domain            = try(var.custom_domains[each.key], "")
+  public_url               = try(var.public_urls[each.key], "")
   google_site_verification = try(var.google_site_verifications[each.key], "")
 
   depends_on = [

@@ -92,3 +92,15 @@ def test_model_name_gets_a_provider_prefix(monkeypatch):
     monkeypatch.setenv("SHELBY_MODEL", "claude-sonnet-5-5")
     assert llm._model_name(None) == "anthropic/claude-sonnet-5-5"
     assert llm._model_name("openai/gpt-x") == "openai/gpt-x"
+
+
+def test_calls_made_outside_complete_are_counted_and_priced():
+    llm.reset_stats()
+    cost = llm.record_usage("claude-sonnet-5-5", 1_000_000, 100_000, cache_read_tokens=1_000_000)
+    # $2 input + $1 output + cache reads at 10% of the input price ($0.20)
+    assert round(cost, 4) == 3.2
+    assert llm.stats()["cost_usd"] == cost and llm.stats()["input_tokens"] == 1_000_000
+
+
+def test_an_unpriced_model_is_recorded_as_zero_not_an_error():
+    assert llm.record_usage("anthropic/some-unknown-model", 10, 10) == 0.0

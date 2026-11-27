@@ -11,14 +11,13 @@ is the one place that decides who is calling.
 from __future__ import annotations
 
 import hmac
-import os
 from dataclasses import dataclass
 from enum import Enum
 
 from fastapi import Cookie, Depends, Header, HTTPException
 
 from .allowlist import role_for_email
-from .sessions import SESSION_COOKIE, SESSION_SALT, session_max_age, unsign
+from .sessions import SESSION_COOKIE, SESSION_SALT, secret_env, session_max_age, unsign
 
 
 
@@ -38,6 +37,8 @@ class Permission(str, Enum):
     MANAGE_MEMORY = "manage_memory"   # the owner's single shared memory (viewers get USE_OWN_MEMORY later)
     USE_SKILLS = "use_skills"
     SEND_FILES = "send_files"
+    RUN_DATA_QUALITY = "run_data_quality"   # inspect/repair CSVs, schema drift, upload CSVs
+    SCHEDULE_TASKS = "schedule_tasks"       # run saved skills on a schedule
     # MCP tools (see shelby/mcp_servers/servers.json for which tool needs which).
     READ_HR_POLICIES = "read_hr_policies"
     READ_JIRA = "read_jira"
@@ -86,7 +87,7 @@ def current_user(
     Two ways in: the owner bearer token (for scripts), or a login session cookie. The
     cookie only says *who* someone is; their role is looked up in the allowlist on every
     request, so removing an email locks that person out immediately."""
-    expected = os.getenv("SHELBY_OWNER_TOKEN", "")
+    expected = secret_env("SHELBY_OWNER_TOKEN")
     scheme, _, supplied = (authorization or "").partition(" ")
     if expected and scheme.lower() == "bearer" and hmac.compare_digest(supplied.encode(), expected.encode()):
         return OWNER_USER
@@ -106,7 +107,7 @@ def require(permission: Permission):
         if user.can(permission):
             return user
         if user.role is Role.ANONYMOUS:
-            if not os.getenv("SHELBY_OWNER_TOKEN"):
+            if not secret_env("SHELBY_OWNER_TOKEN"):
                 raise HTTPException(403, "Owner access is disabled: SHELBY_OWNER_TOKEN is not set.")
             raise HTTPException(401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"})
         raise HTTPException(403, "You don't have permission to do that.")

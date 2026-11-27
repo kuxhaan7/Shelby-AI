@@ -33,6 +33,37 @@ variable "managed_secrets" {
   type        = set(string)
 }
 
+variable "owner_emails" {
+  type    = string
+  default = ""
+}
+
+variable "viewer_emails" {
+  type    = string
+  default = ""
+}
+
+variable "min_instances" {
+  type    = number
+  default = 1
+}
+
+variable "memory" {
+  type    = string
+  default = "2Gi"
+}
+
+variable "cpu_always_on" {
+  type    = bool
+  default = false
+}
+
+variable "public_url" {
+  description = "The address people open Shelby at, e.g. https://shelby-default-xxxx-uc.a.run.app. Login sends people back here. Empty = use the custom domain."
+  type        = string
+  default     = ""
+}
+
 variable "custom_domain" {
   description = "Optional custom domain (e.g. acme.shelby.is-a.dev) mapped to this tenant. Empty = no mapping. Requires DNS + Search Console verification before it applies."
   type        = string

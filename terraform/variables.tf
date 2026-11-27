@@ -45,7 +45,39 @@ variable "image" {
 variable "shelby_model" {
   description = "Anthropic model id Shelby defaults to (all tenants)."
   type        = string
-  default     = "claude-opus-4-7"
+  default     = "claude-sonnet-5-5" # must be in shelby/llm.py's price list, or spend is recorded as $0 and the spend cap never trips
+}
+
+# ── Login and uptime ────────────────────────────────────────────────────────
+
+variable "owner_emails" {
+  description = "Comma-separated Google accounts that sign in as the owner (full access)."
+  type        = string
+  default     = ""
+}
+
+variable "viewer_emails" {
+  description = "Comma-separated Google accounts that sign in as viewers (e.g. interviewers)."
+  type        = string
+  default     = ""
+}
+
+variable "min_instances" {
+  description = "Copies of Shelby kept running with no traffic. 1 = always warm (no slow first visit) but billed around the clock; 0 = free when idle, slow first visit."
+  type        = number
+  default     = 1
+}
+
+variable "memory" {
+  description = "Memory per Cloud Run instance. The two search models plus PyTorch need more than 1Gi."
+  type        = string
+  default     = "2Gi"
+}
+
+variable "cpu_always_on" {
+  description = "Keep the CPU on between requests. Needed for scheduled jobs to run on time (Cloud Run otherwise pauses the CPU when no request is in flight), but it is billed all the time."
+  type        = bool
+  default     = false
 }
 
 # ── Secrets contract ────────────────────────────────────────────────────────
@@ -65,6 +97,12 @@ variable "managed_secrets" {
     "LANGSMITH_PROJECT",
     "LANGSMITH_ENDPOINT",
     "LANGSMITH_TRACING",
+    # Google login and owner access. Until you add real values these hold REPLACE_ME,
+    # which Shelby treats as "not set" (login stays off, the owner token never works).
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "SHELBY_SESSION_SECRET",
+    "SHELBY_OWNER_TOKEN",
   ]
 }
 
@@ -79,6 +117,12 @@ variable "custom_domains" {
     with no entry doesn't get a domain mapping. Each domain still needs its
     CNAME record and Search Console verification before it works.
   EOT
+  type        = map(string)
+  default     = {}
+}
+
+variable "public_urls" {
+  description = "Per tenant, the address people open Shelby at (login returns there). Overrides the custom domain."
   type        = map(string)
   default     = {}
 }

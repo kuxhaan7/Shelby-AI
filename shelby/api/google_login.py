@@ -41,8 +41,8 @@ ISSUERS = ["https://accounts.google.com", "accounts.google.com"]
 
 
 def _settings() -> tuple[str, str, str]:
-    client_id = os.getenv("GOOGLE_CLIENT_ID", "")
-    client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    client_id = sessions.secret_env("GOOGLE_CLIENT_ID")
+    client_secret = sessions.secret_env("GOOGLE_CLIENT_SECRET")
     redirect_uri = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/auth/callback")
     if not (client_id and client_secret and sessions.is_configured()):
         raise HTTPException(503, "Login is not configured on this server.")

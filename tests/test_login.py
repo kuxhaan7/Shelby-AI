@@ -265,3 +265,16 @@ def test_id_token_signed_by_another_key_is_rejected(keypair):
     other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     with pytest.raises(ValueError):
         _verify(keypair, _token(other))
+
+
+def test_login_is_off_while_the_google_keys_are_still_placeholders(monkeypatch):
+    from fastapi import HTTPException
+    from shelby.api import google_login
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "REPLACE_ME")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "REPLACE_ME")
+    monkeypatch.setenv("SHELBY_SESSION_SECRET", "x" * 40)
+    try:
+        google_login._settings()
+        raise AssertionError("login should be off")
+    except HTTPException as exc:
+        assert exc.status_code == 503

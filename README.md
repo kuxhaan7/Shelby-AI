@@ -26,11 +26,13 @@ Every example passes the gate (faithfulness and relevance at 1.00, conciseness a
 
 | Capability | Detail |
 |-----------|--------|
-| Tool use | 9 tools driven by Claude function calling |
+| Tool use | 19 tools driven by Claude function calling, each gated by role |
+| Data-quality loop | Upload a CSV and Shelby inspects, repairs and scores it. A LangGraph pipeline quarantines rows it would otherwise have to invent values for, so the score is earned. The built-in demo (a broken CRM export and ERP export that must join) goes from 76 to 100 with 29 orphaned orders quarantined |
+| Schema drift | Flags added, removed or retyped columns on a file that arrives repeatedly |
 | Persistent memory | Structured facts about the user, kept across sessions |
 | Web search | Live results through Tavily |
 | Dynamic skills | Shelby writes and runs new Python skills at runtime |
-| Heartbeat | A background heartbeat loop through APScheduler |
+| Scheduled jobs | Run a saved skill on a cron schedule (UTC) through APScheduler; jobs survive restarts and results go to the owner on Telegram |
 | Voice | Speech to text and text to speech with ElevenLabs |
 | Vision | Upload, paste, or drop an image and Shelby looks at it, in the web chat |
 | Webhooks | External events (a new file, a GitHub push) trigger a saved skill automatically |
@@ -73,6 +75,7 @@ Safety and operations settings (all optional):
 | `SHELBY_ROUTING` | off | `on` sends short, clearly-found questions to `SHELBY_SMALL_MODEL` (measure with the eval first) |
 | `SHELBY_RETRIEVAL_CACHE` | 256 | How many recent searches to remember (0 turns it off) |
 | `SHELBY_MCP` | off | `on` connects the owner agent to the MCP servers in `shelby/mcp_servers/servers.json` (read-only HR policies and Jira tickets, sample data). Each tool needs the permission named there |
+| `SHELBY_TASKS_FILE`, `SHELBY_SCHEMA_BASELINES_FILE`, `SHELBY_OUTBOX_DIR`, `SHELBY_UPLOADS_DIR` | under `SHELBY_DATA_DIR` | Where scheduled jobs, drift baselines, produced files and uploads are kept |
 | `SHELBY_LOG_FORMAT` | text | `json` writes one JSON object per log line; every line carries the request ID |
 
 Limits and counters are kept in memory, so a restart resets them. The owner sees live numbers at `GET /admin/metrics`.
@@ -82,7 +85,9 @@ Limits and counters are kept in memory, so a restart resets them. The owner sees
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/health` | Server health and registered webhook count |
-| POST | `/chat` | Chat with tool use, returns any files Shelby produced |
+| POST | `/chat` | Chat with tool use, returns download links for any files Shelby produced |
+| POST | `/files` | Owner only: upload a CSV (up to 25 MB) for the data-quality tools |
+| GET | `/files/{name}` | Owner only: download a file Shelby produced |
 | POST | `/chat/stream` | Streaming chat over server-sent events |
 | GET/POST | `/webhooks` | List or register incoming webhooks bound to a skill |
 | POST | `/webhooks/{name}` | Trigger a webhook, runs its bound skill in the background |

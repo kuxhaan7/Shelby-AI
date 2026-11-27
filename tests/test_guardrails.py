@@ -106,3 +106,26 @@ def test_a_cap_of_zero_means_no_cap(monkeypatch):
     cap.spent_today()
     total[0] = 9999.0
     assert not cap.exceeded()
+
+
+# ── the visitor's address behind a proxy ─────────────────────────────────────
+
+def test_without_a_trusted_proxy_the_connection_address_is_used(monkeypatch):
+    monkeypatch.delenv("SHELBY_TRUSTED_PROXY_HOPS", raising=False)
+    assert guardrails.client_ip("10.0.0.1", "1.2.3.4") == "10.0.0.1"   # the header is ignored
+
+
+def test_behind_one_proxy_the_address_it_added_is_used(monkeypatch):
+    monkeypatch.setenv("SHELBY_TRUSTED_PROXY_HOPS", "1")
+    assert guardrails.client_ip("10.0.0.1", "203.0.113.9") == "203.0.113.9"
+
+
+def test_a_visitor_cannot_fake_their_address_by_sending_the_header(monkeypatch):
+    monkeypatch.setenv("SHELBY_TRUSTED_PROXY_HOPS", "1")
+    # The visitor sent "6.6.6.6"; Cloud Run appended the real address at the end.
+    assert guardrails.client_ip("10.0.0.1", "6.6.6.6, 203.0.113.9") == "203.0.113.9"
+
+
+def test_a_missing_header_falls_back_to_the_connection(monkeypatch):
+    monkeypatch.setenv("SHELBY_TRUSTED_PROXY_HOPS", "1")
+    assert guardrails.client_ip("10.0.0.1", None) == "10.0.0.1"

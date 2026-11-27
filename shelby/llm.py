@@ -81,6 +81,26 @@ def reset_stats() -> None:
             _stats[key] = 0 if key != "cost_usd" else 0.0
 
 
+def record_usage(model: str, input_tokens: int, output_tokens: int,
+                 cache_read_tokens: int = 0, cache_write_tokens: int = 0) -> float:
+    """Count a call that didn't go through complete() (the owner agent calls Anthropic directly),
+    so stats() and the daily spend cap see it. Returns its cost in dollars.
+
+    Prices come from PRICES_PER_MILLION; cache reads cost 10% and cache writes 125% of the input
+    price (Anthropic's prompt-caching rates). An unknown model is recorded as $0 with a warning."""
+    price_in, price_out = PRICES_PER_MILLION.get(model.split("/")[-1], (0.0, 0.0))
+    if not price_in:
+        log.warning("No price for %s: its spend is recorded as $0", model)
+    cost = (input_tokens * price_in + output_tokens * price_out
+            + cache_read_tokens * price_in * 0.1 + cache_write_tokens * price_in * 1.25) / 1_000_000
+    with _stats_lock:
+        _stats["calls"] += 1
+        _stats["input_tokens"] += input_tokens
+        _stats["output_tokens"] += output_tokens
+        _stats["cost_usd"] += cost
+    return cost
+
+
 def _model_name(model: str | None) -> str:
     name = model or os.getenv("SHELBY_MODEL", DEFAULT_MODEL)
     return name if "/" in name else f"anthropic/{name}"

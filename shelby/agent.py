@@ -10,7 +10,7 @@ from typing import Any
 
 import anthropic
 
-from . import mcp_client
+from . import llm, mcp_client
 from .api.rbac import OWNER_USER, User
 from .history import fit_to_budget
 from .memory.notes import NotesStore
@@ -54,6 +54,7 @@ class TokenUsage:
     output_tokens: int = 0
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    cost_usd: float = 0.0
 
     def add(self, usage: Any) -> None:
         self.input_tokens += getattr(usage, "input_tokens", 0) or 0
@@ -62,6 +63,9 @@ class TokenUsage:
         self.cache_write_tokens += getattr(usage, "cache_creation_input_tokens", 0) or 0
 
     def log(self) -> None:
+        """Log the totals and add them to the shared spend count (so the daily cap sees them)."""
+        self.cost_usd = llm.record_usage(self.model, self.input_tokens, self.output_tokens,
+                                         self.cache_read_tokens, self.cache_write_tokens)
         log.info(
             "tokens [%s] in=%d out=%d cache_read=%d cache_write=%d",
             self.model, self.input_tokens, self.output_tokens,

@@ -25,8 +25,19 @@ def session_max_age() -> int:
     return int(os.getenv("SHELBY_SESSION_HOURS", "8")) * 3600
 
 
+# Terraform creates every Secret Manager slot holding this value until the real one is added.
+PLACEHOLDER = "REPLACE_ME"
+
+
+def secret_env(name: str) -> str:
+    """A secret from the environment, or "" if it is missing or still the placeholder.
+    Without this, a slot nobody filled in would make "REPLACE_ME" a working password."""
+    value = os.getenv(name, "").strip()
+    return "" if value == PLACEHOLDER else value
+
+
 def is_configured() -> bool:
-    return len(os.getenv("SHELBY_SESSION_SECRET", "")) >= 32
+    return len(secret_env("SHELBY_SESSION_SECRET")) >= 32
 
 
 def _serializer(salt: str) -> URLSafeTimedSerializer:

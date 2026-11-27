@@ -3,6 +3,12 @@ locals {
   # look at the GCP console makes it obvious which tenant owns what. Isolation
   # at the naming layer is a cheap defense-in-depth on top of the IAM boundaries.
   name_prefix = "shelby-${var.tenant_id}"
+
+  # Google sends people back here after login. It must match, character for character, a
+  # redirect URI on the OAuth client in the Google Cloud console.
+  # Use public_url when set (needed while the custom domain isn't serving yet).
+  site_url     = var.public_url != "" ? trimsuffix(var.public_url, "/") : (var.custom_domain != "" ? "https://${var.custom_domain}" : "")
+  redirect_uri = local.site_url != "" ? "${local.site_url}/auth/callback" : ""
 }
 
 # ── Runtime service account (per tenant) ────────────────────────────────────
@@ -77,7 +83,7 @@ resource "google_cloud_run_v2_service" "tenant" {
     service_account = google_service_account.tenant.email
 
     scaling {
-      min_instance_count = 0
+      min_instance_count = var.min_instances
       max_instance_count = 2
     }
 
@@ -95,8 +101,10 @@ resource "google_cloud_run_v2_service" "tenant" {
       resources {
         limits = {
           cpu    = "1"
-          memory = "1Gi"
+          memory = var.memory
         }
+        # false keeps the CPU on between requests, so scheduled jobs run on time.
+        cpu_idle = !var.cpu_always_on
       }
 
       env {
@@ -115,6 +123,31 @@ resource "google_cloud_run_v2_service" "tenant" {
       env {
         name  = "SHELBY_TENANT_ID"
         value = var.tenant_id
+      }
+
+      # Cloud Run's proxy adds the visitor's real address to X-Forwarded-For; the rate limit
+      # reads that entry instead of the proxy's own address (see shelby/guardrails.py).
+      env {
+        name  = "SHELBY_TRUSTED_PROXY_HOPS"
+        value = "1"
+      }
+
+      env {
+        name  = "SHELBY_OWNER_EMAILS"
+        value = var.owner_emails
+      }
+
+      env {
+        name  = "SHELBY_VIEWER_EMAILS"
+        value = var.viewer_emails
+      }
+
+      dynamic "env" {
+        for_each = local.redirect_uri != "" ? [local.redirect_uri] : []
+        content {
+          name  = "GOOGLE_REDIRECT_URI"
+          value = env.value
+        }
       }
 
       dynamic "env" {

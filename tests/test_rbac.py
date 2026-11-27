@@ -119,3 +119,8 @@ def test_guard_returns_403_for_a_logged_in_user_without_the_permission():
         return {"ok": True}
 
     assert TestClient(guarded).get("/admin").status_code == 403
+
+
+def test_the_terraform_placeholder_is_never_a_working_owner_token(monkeypatch):
+    monkeypatch.setenv("SHELBY_OWNER_TOKEN", "REPLACE_ME")
+    assert current_user(authorization="Bearer REPLACE_ME", session=None).role is Role.ANONYMOUS

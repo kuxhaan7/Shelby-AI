@@ -12,6 +12,11 @@ tenants = ["default"]
 # Example multi-tenant deploy — three fully isolated Shelbys:
 # tenants = ["default", "acme", "initech"]
 
+# ── Login ─────────────────────────────────────────────────────────────────
+# Google accounts allowed to sign in. Everyone else stays anonymous.
+# owner_emails  = "you@gmail.com"
+# viewer_emails = "interviewer@example.com"
+
 # ── Image ──────────────────────────────────────────────────────────────────
 # Leave 'image' commented on the first apply so tenants come up on the
 # hello container. Then build and push Shelby to Artifact Registry (see

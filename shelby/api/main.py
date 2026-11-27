@@ -20,21 +20,25 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from .. import llm, public_chat
-from ..guardrails import rate_limiter, spend_cap
+from ..agent import ShelbyAgent
+from ..guardrails import client_ip, rate_limiter, spend_cap
 from ..memory.notes import NotesStore
 from ..observability import configure_logging, metrics, request_id_var
-from ..scheduler import HeartbeatScheduler
+from .. import paths
+from ..scheduler import TaskScheduler
 from ..skills.registry import SkillRegistry
 from ..webhooks import registry as webhooks
 from .google_login import router as auth_router
 from .rbac import Permission, Role, User, current_user, require, visibilities_for
-from .models import ChatRequest, ChatResponse, TTSRequest, WebhookCreateRequest
+from .models import ChatRequest, ChatResponse, FileLink, TTSRequest, WebhookCreateRequest
 
 log = logging.getLogger(__name__)
 configure_logging()
 
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_WEBHOOK_BYTES = 1024 * 1024
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+UPLOAD_SUFFIXES = (".csv", ".csv.gz")
 
 # Set at startup. Web chat never touches these: it only searches documents (public_chat).
 # Skills and notes are the owner's private state, reachable only through the owner-only routes below.
@@ -48,7 +52,7 @@ async def lifespan(app: FastAPI):
 
     skills = SkillRegistry()
     notes = NotesStore()
-    scheduler = HeartbeatScheduler()
+    scheduler = TaskScheduler(skill_registry=skills)
     await run_in_threadpool(scheduler.start)
 
     yield
@@ -161,13 +165,45 @@ def guard_chat(request: Request, user: User = Depends(current_user)) -> User:
         metrics.incr("guard.spend_cap")
         raise HTTPException(503, "Shelby has reached today's usage limit. Please try again tomorrow.")
     if user.role is not Role.OWNER:
-        caller = user.id if user.role is not Role.ANONYMOUS else (request.client.host if request.client else "unknown")
+        peer = request.client.host if request.client else None
+        caller = user.id if user.role is not Role.ANONYMOUS else client_ip(peer, request.headers.get("x-forwarded-for"))
         wait = rate_limiter.check(caller)
         if wait:
             metrics.incr("guard.rate_limited")
             raise HTTPException(429, f"Too many requests. Try again in {int(wait)} seconds.",
                                 headers={"Retry-After": str(int(wait))})
     return user
+
+
+_owner_agent: ShelbyAgent | None = None
+
+
+def _respond(messages: list[dict], user: User) -> public_chat.PublicReply:
+    """The owner gets the full agent (tools, memory, skills, web search, MCP). Everyone else
+    gets the document chat, which has no tools and can't reach anything private."""
+    global _owner_agent
+    if user.role is not Role.OWNER:
+        return public_chat.respond(messages, visibilities_for(user))
+    if _owner_agent is None:
+        _owner_agent = ShelbyAgent(user=user, notes_store=notes, skill_registry=skills)
+    files: list[str] = []
+    text, usage = _owner_agent.chat_with_usage(messages, collect_files=files)
+    return public_chat.PublicReply(text, kind="agent", model=usage.model, cost_usd=usage.cost_usd,
+                                   files=_download_links(files))
+
+
+def _download_links(queued: list[str]) -> list[dict]:
+    """Files the agent attached, as links the browser can download (see /files/{name}).
+    Only files in the outbox can be downloaded."""
+    outbox = paths.outbox_dir().resolve()
+    links = []
+    for raw in dict.fromkeys(queued):  # keep order, drop repeats
+        p = Path(raw).resolve()
+        if p.parent == outbox:
+            links.append({"name": p.name, "url": f"/files/{p.name}"})
+        else:
+            log.warning("Not offering %s for download: it isn't in the outbox", p)
+    return links
 
 
 def _record_reply(reply: public_chat.PublicReply) -> None:
@@ -182,18 +218,15 @@ def _record_reply(reply: public_chat.PublicReply) -> None:
 
 @app.post("/chat", response_model=ChatResponse)
 async def chat(req: ChatRequest, user: User = Depends(guard_chat)):
-    """Web chat: answers only from the loaded documents, with citations.
-
-    It has no tools and no memory. Which documents it may search depends on the caller's
-    role (anonymous and viewers: public documents; the owner: public and owner documents).
-    """
+    """Web chat. Visitors and viewers: answers only from the public documents, with citations,
+    no tools and no memory. The signed-in owner: the full Shelby agent (see _respond)."""
     if req.stream:
         raise HTTPException(400, "Use /chat/stream for streaming responses")
 
     messages = [m.model_dump() for m in req.messages]
     try:
         # Searching and the model call are synchronous, so run them in a thread.
-        reply = await run_in_threadpool(lambda: public_chat.respond(messages, visibilities_for(user)))
+        reply = await run_in_threadpool(lambda: _respond(messages, user))
     except Exception as exc:
         log.exception("Chat request failed")
         status, detail = _error_status(exc)
@@ -202,19 +235,19 @@ async def chat(req: ChatRequest, user: User = Depends(guard_chat)):
     return ChatResponse(
         reply=reply.text, model=reply.model, grounded=reply.grounded,
         abstained=reply.abstained, citations=reply.citations,
+        files=[FileLink(**f) for f in reply.files],
     )
 
 
 @app.post("/chat/stream")
 async def chat_stream(req: ChatRequest, user: User = Depends(guard_chat)):
     """Like /chat, as server-sent events ending with [DONE]. The answer is sent in one piece,
-    because it is checked against the documents before any of it is shown."""
+    because it is checked against the documents (or finished by the agent) before it is shown."""
     messages = [m.model_dump() for m in req.messages]
-    allowed = visibilities_for(user)
 
     async def events() -> AsyncGenerator[str, None]:
         try:
-            reply = await run_in_threadpool(lambda: public_chat.respond(messages, allowed))
+            reply = await run_in_threadpool(lambda: _respond(messages, user))
             _record_reply(reply)
             # A server-sent event is one "data:" line per line of text.
             yield "".join(f"data: {line}\n" for line in reply.text.split("\n")) + "\n"
@@ -258,6 +291,40 @@ async def tts(req: TTSRequest):
     if audio is None:
         raise HTTPException(502, err or "TTS failed")
     return Response(content=audio, media_type="audio/mpeg")
+
+
+# ── Files (owner-only): upload a CSV for the data-quality tools, download results ──
+
+def _safe_name(filename: str) -> str:
+    """A plain file name: no folders, only letters, digits, '.', '_' and '-'."""
+    return re.sub(r"[^A-Za-z0-9._-]", "_", Path(filename or "").name).lstrip(".")[:100]
+
+
+@app.post("/files", dependencies=[Depends(require(Permission.RUN_DATA_QUALITY))])
+async def upload_file(file: UploadFile = File(...)):
+    """Save a CSV to uploads/ and return its path, which the chat then hands to the agent.
+    Uploading a file with the same name again replaces it (handy for a weekly export)."""
+    name = _safe_name(file.filename)
+    if not name.lower().endswith(UPLOAD_SUFFIXES):
+        raise HTTPException(400, "Only .csv and .csv.gz files can be uploaded.")
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, f"Files are limited to {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
+    if not data:
+        raise HTTPException(400, "The file is empty.")
+    path = paths.uploads_dir() / name
+    await run_in_threadpool(path.write_bytes, data)
+    log.info("Uploaded %s (%d bytes)", name, len(data))
+    return {"name": name, "path": str(path.resolve()), "bytes": len(data)}
+
+
+@app.get("/files/{name}", dependencies=[Depends(require(Permission.SEND_FILES))])
+async def download_file(name: str):
+    """Download a file the agent produced (it lives in the outbox)."""
+    path = paths.outbox_dir() / _safe_name(name)
+    if _safe_name(name) != name or not path.is_file():
+        raise HTTPException(404, "No such file.")
+    return FileResponse(path, filename=name)
 
 
 # ── Webhooks: an outside event runs a saved skill ────────────────────────────

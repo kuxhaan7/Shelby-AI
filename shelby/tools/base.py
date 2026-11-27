@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
+
+from .. import paths
 
 
 @dataclass
@@ -37,6 +40,26 @@ def schema(
             "required": list(required),
         },
     }
+
+
+def data_file(raw: str | None) -> Path | str:
+    """The file at `raw`, or an error message. Tools only touch files inside Shelby's data
+    directory, so a model (or a prompt hidden in a document) can't read or send anything
+    else on the machine. A relative path may start from the working directory
+    ('data/outbox/x.csv') or from the data directory ('outbox/x.csv')."""
+    raw = (raw or "").strip()
+    if not raw:
+        return "No path provided."
+    root = paths.DATA_DIR.resolve()
+    p = Path(raw)
+    if not p.is_absolute() and not p.exists():
+        p = root / p
+    p = p.resolve()  # also follows symlinks, so a link can't point outside
+    if not p.is_relative_to(root):
+        return f"Refusing {raw}: outside the data directory."
+    if not p.is_file():
+        return f"No file found at {raw}."
+    return p
 
 
 def stateless(fn: Callable[[dict], str]) -> Handler:

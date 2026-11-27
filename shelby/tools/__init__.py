@@ -11,10 +11,10 @@ servers, see shelby/mcp_client.py) join through register_external() and get the 
 from __future__ import annotations
 
 from ..api.rbac import OWNER_USER, Permission, User, visibilities_for
-from . import basic, documents, files, memory, skills, web
+from . import basic, data_quality, documents, files, memory, schedule, skills, web
 from .base import Handler, ToolContext
 
-_MODULES = (basic, web, documents, memory, skills, files)
+_MODULES = (basic, web, documents, memory, skills, files, data_quality, schedule)
 
 TOOL_SCHEMAS: list[dict] = [s for m in _MODULES for s in m.SCHEMAS]
 _HANDLERS: dict[str, Handler] = {name: h for m in _MODULES for name, h in m.HANDLERS.items()}
@@ -32,6 +32,15 @@ TOOL_PERMISSIONS: dict[str, Permission] = {
     "run_skill": Permission.USE_SKILLS,
     "list_skills": Permission.USE_SKILLS,
     "send_file": Permission.SEND_FILES,
+    "inspect_dataset": Permission.RUN_DATA_QUALITY,
+    "repair_dataset": Permission.RUN_DATA_QUALITY,
+    "data_quality_demo": Permission.RUN_DATA_QUALITY,
+    "check_schema_drift": Permission.RUN_DATA_QUALITY,
+    "list_schema_baselines": Permission.RUN_DATA_QUALITY,
+    "reset_schema_baseline": Permission.RUN_DATA_QUALITY,
+    "schedule_task": Permission.SCHEDULE_TASKS,
+    "list_tasks": Permission.SCHEDULE_TASKS,
+    "cancel_task": Permission.SCHEDULE_TASKS,
 }
 
 # Fail at import, not mid-conversation, if a schema and its handler drift apart.

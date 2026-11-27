@@ -37,12 +37,13 @@ _SMALL_TALK = re.compile(
 @dataclass(frozen=True)
 class PublicReply:
     text: str
-    kind: str                       # "small_talk", "image", "blocked", "answer" or "abstained"
+    kind: str                       # "small_talk", "image", "blocked", "answer", "abstained" or "agent"
     model: str = "none"             # the model that wrote the answer, if one was called
     citations: list[dict] = field(default_factory=list)
     pii_redacted: int = 0           # how many personal details were removed from the question
     cost_usd: float = 0.0
     cache_hit: bool = False
+    files: list[dict] = field(default_factory=list)  # downloads the owner's agent attached
 
     @property
     def grounded(self) -> bool:

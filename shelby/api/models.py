@@ -23,12 +23,18 @@ class Citation(BaseModel):
     statement: str
 
 
+class FileLink(BaseModel):
+    name: str
+    url: str
+
+
 class ChatResponse(BaseModel):
     reply: str
     model: str
     grounded: bool = True      # True when the answer came from the loaded documents
     abstained: bool = False    # True when the documents did not cover the question
     citations: list[Citation] = Field(default_factory=list)
+    files: list[FileLink] = Field(default_factory=list)  # owner only: files the agent attached
 
 
 class TTSRequest(BaseModel):
