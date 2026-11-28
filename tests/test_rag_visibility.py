@@ -105,3 +105,68 @@ def test_an_empty_visibility_list_sees_nothing():
 
 def test_a_visibility_with_no_chunks_returns_nothing_instead_of_crashing():
     assert retrieve("anything at all", k=5, visibility="nobody-has-this", use_reranker=False) == []
+
+
+# ── the owner's Handbook: a file in docs/owner/ must never reach a public search ──
+
+# Long enough (20+ words) to survive the chunker's minimum-size filter.
+HANDBOOK_PHRASE = (
+    "KushEstates handbook contact line is 555-0142 for the owner only. "
+    "This private handbook explains the acquisition formula, the maximum allowable offer, "
+    "and how the owner reaches sellers by phone and email."
+)
+HANDBOOK_QUESTION = "KushEstates handbook contact phone 555-0142"
+
+
+def _tiny_pdf(text: str) -> bytes:
+    """A one-page PDF containing `text`, built by hand so no PDF library is needed."""
+    stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for i, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    for off in offsets:
+        out += b"%010d 00000 n \n" % off
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    return out
+
+
+def test_files_in_the_owner_folder_are_never_returned_for_public_visibility(tmp_path, monkeypatch):
+    from shelby.api.rbac import ANONYMOUS_USER, OWNER_USER, Role, User, visibilities_for
+    from shelby.rag.ingest import ingest
+
+    owner_dir = tmp_path / "docs" / "owner"
+    owner_dir.mkdir(parents=True)
+    (owner_dir / "handbook.pdf").write_bytes(_tiny_pdf(HANDBOOK_PHRASE))
+
+    # A private in-memory index; the real data/qdrant is never touched.
+    monkeypatch.setattr(store, "_client", QdrantClient(":memory:"))
+    bm25.reset_index()
+    try:
+        counts = ingest(tmp_path / "docs")
+        assert counts == {"public": 0, "owner": 1}
+
+        public_hits = retrieve(HANDBOOK_QUESTION, k=10, visibility=["public"], use_reranker=False)
+        assert not [h for h in public_hits if h["source"] == "handbook.pdf"]
+        assert all("555-0142" not in h["text"] for h in public_hits)
+
+        owner_hits = retrieve(HANDBOOK_QUESTION, k=10, visibility=["owner"], use_reranker=False)
+        assert any(h["source"] == "handbook.pdf" and "555-0142" in h["text"] for h in owner_hits)
+    finally:
+        bm25.reset_index()
+
+    # The role layer decides which visibilities a caller gets: only the owner gets "owner".
+    assert "owner" not in visibilities_for(User(id="v", role=Role.VIEWER))
+    assert "owner" not in visibilities_for(ANONYMOUS_USER)
+    assert "owner" in visibilities_for(OWNER_USER)
