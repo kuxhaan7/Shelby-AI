@@ -1,6 +1,8 @@
 """The orchestrator: runs an agent for a deal stage, stores the output as an approval, and moves
 the deal only when the owner approves."""
 
+import logging
+import threading
 from datetime import datetime, timezone
 
 import pytest
@@ -242,6 +244,125 @@ def test_a_deal_edited_during_the_decision_undoes_the_claim_and_raises_stale_app
     assert estates.approvals.get(approval.id).status == "pending"
     assert estates.deals.get(deal.id).stage is Stage.LEAD
     assert estates.tasks.list() == []
+
+
+def test_an_approve_racing_a_manual_move_to_the_same_stage_undoes_the_claim(estates, fake_model):
+    deal = _lead(estates)
+    _say(fake_model, "Summary.")
+    approval = estates.orchestrator.run_stage(deal.id, "call_summary")
+    real_update, raced = estates.approvals.update, []
+
+    def claim_then_manual_move(record, expected_version):
+        saved = real_update(record, expected_version)
+        if not raced:  # right after the claim, the owner moves the deal by hand
+            raced.append(1)
+            estates.orchestrator.move_stage(
+                deal.id, Stage.ANALYSIS, reason="by hand", expected_version=deal.version
+            )
+        return saved
+
+    estates.approvals.update = claim_then_manual_move
+    with pytest.raises(StaleApproval):
+        estates.orchestrator.decide(approval.id, "approve")
+    estates.approvals.update = real_update
+    after_approval = estates.approvals.get(approval.id)
+    assert after_approval.status == "pending" and after_approval.decided_by is None
+    after = estates.deals.get(deal.id)
+    assert after.stage is Stage.ANALYSIS
+    [move] = _stage_changes(after)
+    assert move.detail["approval_id"] is None
+    title, _ = TASK_ON_ENTRY[Stage.ANALYSIS]
+    assert [t.title for t in estates.tasks.list(deal_id=deal.id)] == [title]
+
+
+def test_a_non_stale_error_from_the_move_undoes_the_claim_and_reaches_the_caller(estates, fake_model):
+    deal = _lead(estates)
+    _say(fake_model, "Summary.")
+    approval = estates.orchestrator.run_stage(deal.id, "call_summary")
+
+    def broken_move(*args, **kwargs):
+        raise RuntimeError("database down")
+
+    estates.deals.move_stage = broken_move
+    with pytest.raises(RuntimeError, match="database down"):
+        estates.orchestrator.decide(approval.id, "approve")
+    assert estates.approvals.get(approval.id).status == "pending"
+    assert estates.tasks.list() == []
+
+
+def test_a_failed_entry_task_after_the_move_is_logged_and_the_decision_stands(
+    estates, fake_model, caplog,
+):
+    deal = _lead(estates)
+    _say(fake_model, "Summary.")
+    approval = estates.orchestrator.run_stage(deal.id, "call_summary")
+
+    def broken_create(*args, **kwargs):
+        raise RuntimeError("tasks table down")
+
+    estates.tasks.create = broken_create
+    with caplog.at_level(logging.ERROR):
+        decided = estates.orchestrator.decide(approval.id, "approve")
+    assert decided.status == "approved"
+    assert estates.approvals.get(approval.id).status == "approved"
+    assert estates.deals.get(deal.id).stage is Stage.ANALYSIS
+    assert "tasks table down" in caplog.text
+
+
+def test_a_manual_move_creates_the_entry_task(estates, fake_model):
+    deal = _lead(estates)
+    moved = estates.orchestrator.move_stage(
+        deal.id, Stage.ANALYSIS, reason="by hand", expected_version=deal.version
+    )
+    assert moved.stage is Stage.ANALYSIS
+    title, assignee = TASK_ON_ENTRY[Stage.ANALYSIS]
+    assert [(t.title, t.assignee, t.source) for t in estates.tasks.list(deal_id=deal.id)] == [
+        (title, assignee, "orchestrator")
+    ]
+
+
+def test_a_whitespace_override_reason_does_not_override_a_failed_check(estates, fake_model):
+    deal = _lead(estates)
+    _say(fake_model, "We own this house.")
+    approval = estates.orchestrator.run_stage(deal.id, "call_summary")
+    with pytest.raises(ChecksFailed):
+        estates.orchestrator.decide(approval.id, "approve", override_reason="   ")
+    assert estates.approvals.get(approval.id).status == "pending"
+    assert estates.deals.get(deal.id).stage is Stage.LEAD
+
+
+def test_two_threads_approving_the_same_approval_only_one_wins(estates, fake_model):
+    deal = _lead(estates)
+    _say(fake_model, "Summary.")
+    approval = estates.orchestrator.run_stage(deal.id, "call_summary")
+    barrier = threading.Barrier(2, timeout=10)
+    real_get = estates.approvals.get
+
+    def get_then_wait(approval_id):
+        loaded = real_get(approval_id)
+        barrier.wait()  # both threads have read the pending approval before either decides
+        return loaded
+
+    estates.approvals.get = get_then_wait
+    results, errors = [], []
+
+    def approve():
+        try:
+            results.append(estates.orchestrator.decide(approval.id, "approve"))
+        except (AlreadyDecided, StaleApproval) as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=approve) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    estates.approvals.get = real_get
+    assert len(results) == 1 and len(errors) == 1
+    after = estates.deals.get(deal.id)
+    assert after.stage is Stage.ANALYSIS and len(_stage_changes(after)) == 1
+    title, _ = TASK_ON_ENTRY[Stage.ANALYSIS]
+    assert [t.title for t in estates.tasks.list(deal_id=deal.id)] == [title]
 
 
 def test_approving_after_a_manual_move_raises_stale_approval(estates, fake_model):

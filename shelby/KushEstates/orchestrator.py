@@ -3,9 +3,19 @@ moves the deal only when the owner approves.
 
 Nothing here contacts anyone. A deal's stage changes only through an approved (or edited)
 approval or the owner's own manual move, and both are recorded in the deal's history.
-Figures come from analysis.py; the model only narrates them.
+Figures come from analysis.py; the model only narrates them. Every stage change, by approval
+or by hand, creates the entry task for the new stage.
+
+Deciding is claim-first: the approval is claimed by compare-and-swap on its version, so only
+one decision can win, and only the winner moves the deal. If the move raises, the claim is
+undone (the pending record restored, again by compare-and-swap). One crash window remains:
+if the process dies between the claim and the move, the approval stays decided with the deal
+unmoved. Closing it needs one database transaction across approval, deal and task, which
+means the stores (Tasks 2 and 4) sharing a connection; that is deferred. A task that fails
+to be created after a successful move is logged, and the move and decision stand.
 """
 
+import logging
 from datetime import datetime, timezone
 from typing import Callable, Literal
 
@@ -22,7 +32,9 @@ from shelby.KushEstates.rules import run_checks
 from shelby.KushEstates.settings import SettingsStore
 from shelby.KushEstates.tasks import TaskStore
 
-MAX_ITERATIONS_REPLY = "Max iterations reached."
+log = logging.getLogger(__name__)
+
+MAX_ITERATIONS_REPLY ="Max iterations reached."
 CALL_SCRIPT_TASK = "Make the call using the approved script"
 # Kinds whose prompt carries the computed analysis (the offer must stay within its ceiling).
 _ANALYSIS_KINDS = ("deal_analysis", "offer")
@@ -173,19 +185,21 @@ class Orchestrator:
         # also win; only the winner applies its effect on the deal.
         decided = self._claim(approval, changes)
         if approval.target_stage is None:
-            self.tasks.create(CALL_SCRIPT_TASK, assignee="kushaan", source="orchestrator", deal_id=deal.id)
+            self._create_task(CALL_SCRIPT_TASK, "kushaan", deal.id)
             return decided
         try:
             self.deals.move_stage(
                 deal.id, approval.target_stage, reason=f"{decision} {approval.kind}",
                 expected_version=deal.version, actor=actor, approval_id=approval.id,
             )
-        except VersionConflict as exc:
-            # The deal changed between our read and the move: undo the claim and say so.
+        except Exception as exc:
+            # The move did not happen: put the approval back to pending (compare-and-swap on the
+            # claimed version), then report a stale deal as StaleApproval and anything else as is.
             self.approvals.update(approval.model_copy(update={"version": decided.version}), decided.version)
-            raise StaleApproval("the deal changed while this approval was being decided") from exc
-        title, assignee = TASK_ON_ENTRY[approval.target_stage]
-        self.tasks.create(title, assignee=assignee, source="orchestrator", deal_id=deal.id)
+            if isinstance(exc, (VersionConflict, ValueError)):
+                raise StaleApproval("the deal changed while this approval was being decided") from exc
+            raise
+        self._create_entry_task(approval.target_stage, deal.id)
         return decided
 
     def _claim(self, approval: Approval, changes: dict) -> Approval:
@@ -194,14 +208,28 @@ class Orchestrator:
         except VersionConflict as exc:
             raise AlreadyDecided(f"approval {approval.id} was decided by someone else") from exc
 
+    def _create_entry_task(self, stage: Stage, deal_id: str) -> None:
+        title, assignee = TASK_ON_ENTRY[stage]
+        self._create_task(title, assignee, deal_id)
+
+    def _create_task(self, title: str, assignee: str, deal_id: str) -> None:
+        """A follow-up task. Failing to create one never undoes the move or decision before it,
+        which the deal's history already records; it is logged instead."""
+        try:
+            self.tasks.create(title, assignee=assignee, source="orchestrator", deal_id=deal_id)
+        except Exception:
+            log.exception("could not create the task %r for deal %s", title, deal_id)
+
     # --- the owner's manual move ---
 
     def move_stage(
         self, deal_id: str, stage: Stage, *, reason: str, expected_version: int, actor: str = "kushaan",
     ) -> Deal:
-        return self.deals.move_stage(
+        moved = self.deals.move_stage(
             deal_id, stage, reason=reason, expected_version=expected_version, actor=actor,
         )
+        self._create_entry_task(stage, deal_id)
+        return moved
 
 
 def _recheck(approval: Approval, body: str, deal: Deal) -> list[Check]:

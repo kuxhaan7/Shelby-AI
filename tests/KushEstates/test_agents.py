@@ -25,7 +25,7 @@ def test_default_acquisitions_agent_only_has_safe_tools_and_covers_lead_analysis
     assert set(acq.allowed_tools) == SAFE_TOOLS
     assert acq.stages == [Stage.LEAD, Stage.ANALYSIS, Stage.OFFER]
     prompt = acq.role_prompt
-    for phrase in ("Kushaan", "Computed analysis", "equitable interest", "search_documents",
+    for phrase in ("Kushaan", "I never contact anyone", "Computed analysis", "equitable interest", "search_documents",
                    "web_search", "call_script", "call_summary", "deal_analysis", "offer"):
         assert phrase in prompt
     assert [a.name for a in registry.list()] == ["acquisitions"]
