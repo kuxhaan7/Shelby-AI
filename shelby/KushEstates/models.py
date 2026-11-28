@@ -81,3 +81,35 @@ class Check(BaseModel):
     rule: str
     passed: bool
     detail: str = ""
+
+
+class Task(BaseModel):
+    id: str = ""
+    version: int = 0
+    workspace: str = "kushestates"
+    deal_id: str | None = None
+    title: str
+    assignee: str
+    due: date | None = None
+    status: Literal["open", "done"] = "open"
+    source: Literal["human", "orchestrator"]
+    created_at: datetime = Field(default_factory=_now)
+
+
+class Approval(BaseModel):
+    id: str = ""
+    version: int = 0
+    workspace: str = "kushestates"
+    deal_id: str
+    agent: str
+    kind: str
+    from_stage: Stage
+    target_stage: Stage | None = None
+    draft: str
+    edited_body: str | None = None
+    checks: list[Check] = Field(default_factory=list)
+    status: Literal["pending", "approved", "edited", "rejected"] = "pending"
+    override_reason: str | None = None
+    decided_by: str | None = None
+    decided_at: datetime | None = None
+    created_at: datetime = Field(default_factory=_now)
