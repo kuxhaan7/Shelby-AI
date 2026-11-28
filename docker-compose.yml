@@ -1,0 +1,21 @@
+# Local development database for KushEstates. Throwaway credentials, never for production.
+services:
+  postgres:
+    image: postgres:16
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: shelby
+      POSTGRES_PASSWORD: shelby
+      POSTGRES_DB: shelby
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shelby -d shelby"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
