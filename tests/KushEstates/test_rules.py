@@ -1,0 +1,137 @@
+import pytest
+
+from shelby.KushEstates import rules
+from shelby.KushEstates.analysis import analyze
+from shelby.KushEstates.models import Comp, Deal, Numbers
+from shelby.KushEstates.settings import EstatesSettings
+
+DISCLOSURE = "KushEstates holds equitable interest; property sold as-is."
+ADDRESS = "123 Maple Street, Newark, NJ"
+
+
+def by_rule(checks, rule):
+    return next(c for c in checks if c.rule == rule)
+
+
+def make_analysis(**kw):
+    comps = [Comp(address=f"{i} Test St", sold_price=320000, sqft=1600) for i in range(3)]
+    numbers = Numbers(comps=comps, subject_sqft=1600, repairs=25000, **kw)
+    return analyze(numbers, EstatesSettings(repair_buffer=0))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I own this property",
+        "we own the house",
+        "our property is available",
+        "I'm the owner and I can sell it",
+        "We are the owners of this home",
+        "my house is for sale",
+    ],
+)
+def test_ownership_claims_fail(text):
+    check = rules.check_no_ownership_claims(text)
+    assert check.rule == "no_ownership_claim"
+    assert not check.passed
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "KushEstates holds a purchase contract",
+        "Please send it to the owner's agent",
+        "The owner of record is the seller",
+        "We disown nothing; the owners association meets monthly",
+    ],
+)
+def test_ownership_claims_pass_on_legitimate_text(text):
+    assert rules.check_no_ownership_claims(text).passed
+
+
+@pytest.mark.parametrize("text", ["no kids", "Families only", "adults only", "Christian neighborhood"])
+def test_fair_housing_phrases_fail(text):
+    check = rules.check_fair_housing(text)
+    assert check.rule == "fair_housing"
+    assert not check.passed
+
+
+def test_fair_housing_neutral_text_passes():
+    assert rules.check_fair_housing("Three bedroom colonial near the train, needs a full rehab.").passed
+
+
+def test_marketing_needs_the_equitable_interest_and_as_is_disclosure():
+    ok = rules.check_marketing(f"Great deal. {DISCLOSURE}", address=ADDRESS, pof_verified=False)
+    assert by_rule(ok, "disclosure").passed
+    no_interest = rules.check_marketing("Sold as-is.", address=ADDRESS, pof_verified=False)
+    assert not by_rule(no_interest, "disclosure").passed
+    no_as_is = rules.check_marketing("KushEstates holds equitable interest.", address=ADDRESS, pof_verified=False)
+    assert not by_rule(no_as_is, "disclosure").passed
+
+
+def test_marketing_address_is_withheld_until_proof_of_funds():
+    text = f"Contract available at 123 Maple Street. {DISCLOSURE}"
+    assert not by_rule(rules.check_marketing(text, address=ADDRESS, pof_verified=False), "address_withheld").passed
+    assert by_rule(rules.check_marketing(text, address=ADDRESS, pof_verified=True), "address_withheld").passed
+    clean = f"Contract available in Newark. {DISCLOSURE}"
+    assert by_rule(rules.check_marketing(clean, address=ADDRESS, pof_verified=False), "address_withheld").passed
+
+
+def test_marketing_also_runs_ownership_and_fair_housing():
+    checks = rules.check_marketing(f"We own this home, no kids. {DISCLOSURE}", address=ADDRESS, pof_verified=True)
+    assert not by_rule(checks, "no_ownership_claim").passed
+    assert not by_rule(checks, "fair_housing").passed
+
+
+def test_contract_needs_and_or_assigns_and_attorney_review():
+    good = rules.check_contract("Buyer and/or assigns agrees. This is subject to attorney review.")
+    assert by_rule(good, "and_or_assigns").passed
+    assert by_rule(good, "attorney_review").passed
+    bad = rules.check_contract("Buyer agrees to purchase.")
+    assert not by_rule(bad, "and_or_assigns").passed
+    assert not by_rule(bad, "attorney_review").passed
+
+
+def test_deal_flags_become_failed_above_mao_checks():
+    a = make_analysis(buyer_price=210000, assignment_fee=10000)
+    assert any("above MAO" in f for f in a.flags)
+    checks = rules.check_deal_flags(a)
+    failed = [c for c in checks if not c.passed]
+    assert [c.rule for c in failed] == ["above_mao"]
+    assert "above MAO" in failed[0].detail
+
+
+def test_deal_flags_asking_price_above_ceiling():
+    a = make_analysis(asking_price=199000, assignment_fee=10000)
+    failed = [c for c in rules.check_deal_flags(a) if not c.passed]
+    assert [c.rule for c in failed] == ["above_seller_ceiling"]
+
+
+def test_deal_flags_pass_when_no_violations():
+    a = make_analysis(buyer_price=150000, assignment_fee=10000)
+    assert a.flags == []
+    checks = rules.check_deal_flags(a)
+    assert len(checks) == 1 and checks[0].rule == "above_mao" and checks[0].passed
+
+
+def test_missing_fee_flag_is_informational_not_a_failed_check():
+    a = make_analysis()
+    assert any("No assignment fee" in f for f in a.flags)
+    checks = rules.check_deal_flags(a)
+    assert all(c.passed for c in checks)
+
+
+def test_run_checks_by_kind():
+    deal = Deal(address=ADDRESS)
+    a = make_analysis(buyer_price=210000, assignment_fee=10000)
+    for kind in ("call_script", "call_summary"):
+        names = {c.rule for c in rules.run_checks(kind, "hello", deal, None)}
+        assert names == {"no_ownership_claim", "fair_housing"}
+    offer = rules.run_checks("offer", "we own this, hello", deal, a)
+    assert {c.rule for c in offer} == {"no_ownership_claim", "fair_housing", "above_mao"}
+    assert not by_rule(offer, "no_ownership_claim").passed
+    assert not by_rule(offer, "above_mao").passed
+    analysis_only = rules.run_checks("deal_analysis", "table", deal, a)
+    assert {c.rule for c in analysis_only} == {"above_mao"}
+    with pytest.raises(ValueError):
+        rules.run_checks("mystery", "x", deal, None)
