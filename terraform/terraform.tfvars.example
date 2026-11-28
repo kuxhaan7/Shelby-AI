@@ -33,3 +33,8 @@ tenants = ["default"]
 # google_site_verifications = {
 #   default = "google-site-verification=XXXXXXX"
 # }
+
+# ── Optional production database (Cloud SQL, billed) ──────────────────────
+# See README. Leave off until the owner approves the cost.
+# enable_database = true
+# database_tier   = "db-f1-micro"

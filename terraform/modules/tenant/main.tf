@@ -88,7 +88,8 @@ resource "google_sql_database_instance" "tenant" {
   region           = var.region
   database_version = "POSTGRES_16"
 
-  # Guards against destroy and against a replace that would drop the data.
+  # A destroy of the instance errors out while this is on. It protects the instance
+  # only: the database and user below are ABANDONED (left in place) when removed.
   deletion_protection = true
 
   settings {
@@ -120,6 +121,10 @@ resource "google_sql_database" "tenant" {
 
   name     = "kushestates"
   instance = google_sql_database_instance.tenant[0].name
+
+  # The default (DELETE) would run DROP DATABASE when this is removed from Terraform,
+  # before the protected instance refuses to go. ABANDON leaves the data in place.
+  deletion_policy = "ABANDON"
 }
 
 resource "random_password" "database" {
@@ -135,8 +140,13 @@ resource "google_sql_user" "tenant" {
   name     = "kushestates"
   instance = google_sql_database_instance.tenant[0].name
   password = random_password.database[0].result
+
+  # Leave the role in place when removed from Terraform, like the database.
+  deletion_policy = "ABANDON"
 }
 
+# Project-level, unlike the resource-scoped bindings elsewhere in this module: Cloud SQL
+# has no instance-level IAM policy. An IAM condition could narrow it to this instance later.
 resource "google_project_iam_member" "cloudsql_client" {
   count = var.enable_database ? 1 : 0
 

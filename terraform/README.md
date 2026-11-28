@@ -247,28 +247,41 @@ month, plus storage and backups. Check current pricing before turning it on.
 **Order of operations:**
 
 ```bash
+terraform init                              # needed once: the new `random` provider
 terraform plan -var enable_database=true    # read it: only additions, plus one in-place Cloud Run update
 # apply only with the owner's approval:
 terraform apply -var enable_database=true
 ```
 
-Keep `enable_database = true` in `terraform.tfvars` afterwards, or the next
-apply will try to remove the database (deletion protection will refuse, but
-do not rely on that).
+Keep `enable_database = true` in `terraform.tfvars` afterwards. If the flag
+is turned off later (or on `terraform destroy`), the instance is protected
+by `deletion_protection`, so deleting it errors out. The database and the
+user are set to `ABANDON`: Terraform forgets them and leaves them in place;
+it never drops the database. The Cloud Run connection, the secrets and the
+IAM grant are removed, so the app loses its database until the flag is back
+on. To delete the data on purpose, do it by hand outside Terraform: turn
+off deletion protection on the instance (`gcloud sql instances patch
+<instance> --no-deletion-protection`), then delete the instance in the
+console or with `gcloud sql instances delete`. Take a backup first.
 
 When the new Cloud Run revision starts, the app runs the Alembic migrations
 itself, serialised across instances by a Postgres advisory lock, so no
 manual migration step is needed.
 
 **Connecting for debugging** (the instance is never opened to the internet):
+use the Cloud SQL Auth Proxy, which goes through IAM. Do not add authorized
+networks, and do not use `gcloud sql connect` (it opens the instance to your
+IP for a few minutes).
 
 ```bash
-# Prompts for the password; read it with:
-#   gcloud secrets versions access latest --secret=default_KUSHESTATES_DB_PASSWORD
-gcloud sql connect shelby-default-db --user=kushestates --database=kushestates
+# Names come from `terraform output tenants`
+# (database_connection_name, database_url_secret).
+# Terminal 1: the v2 proxy, listening on localhost only.
+cloud-sql-proxy <connection name> --port 5432
 
-# Or run the Cloud SQL Auth Proxy and point psql at localhost:
-cloud-sql-proxy <project>:us-central1:shelby-default-db
+# Terminal 2: the password is read from Secret Manager (a read, not a change).
+# The password secret is <tenant>_KUSHESTATES_DB_PASSWORD.
+PGPASSWORD=$(gcloud secrets versions access latest --secret=<tenant>_KUSHESTATES_DB_PASSWORD)   psql "host=127.0.0.1 port=5432 user=kushestates dbname=kushestates"
 ```
 
 ## Common commands
