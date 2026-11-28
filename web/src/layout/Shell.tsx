@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
+import AskShelby from "../components/AskShelby";
 
 export const NAV = [
   { to: "/", label: "Overview" },
@@ -15,28 +16,29 @@ export const NAV = [
 
 export default function Shell({ email }: { email: string | null }) {
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
-      <aside className="w-56 shrink-0 border-r border-slate-200 bg-white p-4">
-        <div className="mb-4 text-lg font-bold">KushEstates</div>
-        <nav aria-label="Main" className="flex flex-col gap-1">
+    <div className="flex min-h-screen flex-col bg-bg text-fg md:flex-row">
+      <aside className="shrink-0 border-b border-line bg-surface p-3 md:w-56 md:border-r md:border-b-0 md:p-4">
+        <div className="mb-2 text-lg font-bold md:mb-4">KushEstates</div>
+        <nav aria-label="Main" className="flex gap-1 overflow-x-auto md:flex-col">
           {NAV.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
               end={item.to === "/"}
               className={({ isActive }) =>
-                `rounded px-3 py-2 text-sm ${isActive ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"}`
+                `rounded px-3 py-2 text-sm whitespace-nowrap ${isActive ? "bg-accent text-accent-fg" : "text-fg hover:bg-line"}`
               }
             >
               {item.label}
             </NavLink>
           ))}
         </nav>
-        {email && <div className="mt-6 truncate text-xs text-slate-500">{email}</div>}
+        {email && <div className="mt-4 hidden truncate text-xs text-muted md:block">{email}</div>}
       </aside>
-      <main className="flex-1 p-8">
+      <main className="min-w-0 flex-1 p-4 md:p-8">
         <Outlet />
       </main>
+      <AskShelby />
     </div>
   );
 }

@@ -8,7 +8,11 @@ import App from "./App";
 function mockMe(role: "anonymous" | "viewer" | "owner", email: string | null = null) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(JSON.stringify({ role, email }), { status: 200, headers: { "Content-Type": "application/json" } })),
+    vi.fn(async (input: string) =>
+      input === "/auth/me"
+        ? new Response(JSON.stringify({ role, email }), { status: 200, headers: { "Content-Type": "application/json" } })
+        : new Response(JSON.stringify({ detail: "Not found." }), { status: 404 }),
+    ),
   );
 }
 
@@ -48,6 +52,19 @@ describe("App", () => {
       expect(nav).toHaveTextContent(name);
       expect(screen.getByRole("link", { name })).toBeInTheDocument();
     }
+  });
+
+  it("shows an error quickly when /auth/me cannot be reached", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("down", { status: 500 })));
+    const client = new QueryClient(); // default options: App itself must disable the retry
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Could not reach the server.", {}, { timeout: 500 })).toBeInTheDocument();
   });
 
   it("placeholder pages say which phase they arrive in", async () => {

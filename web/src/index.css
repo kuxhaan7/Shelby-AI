@@ -1,1 +1,46 @@
 @import "tailwindcss";
+
+/* Same palette as the public chat (shelby/api/static/index.html): warm neutrals, terracotta accent. */
+:root {
+  --bg: #ffffff;
+  --fg: #1a1a18;
+  --muted: #6f6d65;
+  --line: #ececE8;
+  --surface: #faf9f7;
+  --accent: #c15f3c;
+  --accent-fg: #ffffff;
+  --danger: #b23b3b;
+  --ok: #3f8f5f;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141312;
+    --fg: #ecebe6;
+    --muted: #928f86;
+    --line: #2b2a26;
+    --surface: #1d1c19;
+    --accent: #d3775a;
+    --accent-fg: #141312;
+    --danger: #e08585;
+    --ok: #6fbf8f;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-surface: var(--surface);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+}

@@ -1,0 +1,38 @@
+import { Link, useParams } from "react-router-dom";
+import DealForm from "../components/DealForm";
+import ErrorNote from "../components/ErrorNote";
+import HistoryList from "../components/HistoryList";
+import MovePanel from "../components/MovePanel";
+import RunPanel from "../components/RunPanel";
+import { Loading, PageHeader } from "../components/ui";
+import { useDeal } from "../hooks";
+import { stageLabel } from "../lib/money";
+
+export default function DealDetail() {
+  const { id = "" } = useParams();
+  const deal = useDeal(id);
+  if (deal.isPending) return <Loading />;
+  if (deal.isError) return <ErrorNote error={deal.error} onReload={() => deal.refetch()} />;
+  const d = deal.data;
+  const reload = () => void deal.refetch();
+
+  return (
+    <section>
+      <Link className="text-sm text-muted underline" to="/deals">
+        Back to deals
+      </Link>
+      <PageHeader title={d.address}>
+        <span className="rounded bg-line px-2 py-1 text-sm">{stageLabel(d.stage)}</span>
+      </PageHeader>
+      <div className="grid gap-8 xl:grid-cols-[2fr_1fr]">
+        {/* The key re-seeds the form from the server whenever the deal's version changes (after Reload or a save). */}
+        <DealForm key={d.version} deal={d} onReload={reload} />
+        <div className="space-y-8">
+          <RunPanel deal={d} />
+          <MovePanel key={d.version} deal={d} onReload={reload} />
+          <HistoryList events={d.history} />
+        </div>
+      </div>
+    </section>
+  );
+}
