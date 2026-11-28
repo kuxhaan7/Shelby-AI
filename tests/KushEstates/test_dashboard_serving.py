@@ -1,0 +1,67 @@
+"""Owner-only serving of the dashboard at `/`. No database: nothing here touches Postgres."""
+import pytest
+from fastapi.testclient import TestClient
+
+from shelby.api import main, sessions
+
+OWNER = {"Authorization": "Bearer owner-secret"}
+
+
+@pytest.fixture(autouse=True)
+def env(monkeypatch):
+    monkeypatch.setenv("SHELBY_OWNER_TOKEN", "owner-secret")
+    monkeypatch.setenv("SHELBY_SESSION_SECRET", "x" * 40)
+    monkeypatch.setenv("SHELBY_VIEWER_EMAILS", "guest@example.com")
+    monkeypatch.delenv("SHELBY_OWNER_EMAILS", raising=False)
+    monkeypatch.delenv("GOOGLE_SITE_VERIFICATION", raising=False)
+
+
+@pytest.fixture
+def dist(tmp_path, monkeypatch):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<html>DASHBOARD-MARKER</html>", encoding="utf-8")
+    (tmp_path / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("nope", encoding="utf-8")
+    monkeypatch.setattr(main, "DASHBOARD_DIR", tmp_path)
+    return tmp_path
+
+
+@pytest.fixture
+def client():
+    return TestClient(main.app)  # no lifespan: it needs no scheduler or database
+
+
+def _viewer_cookie():
+    return {sessions.SESSION_COOKIE: sessions.sign({"sub": "1", "email": "guest@example.com"}, sessions.SESSION_SALT)}
+
+
+def test_owner_gets_the_dashboard_at_root_when_it_is_built(client, dist):
+    r = client.get("/", headers=OWNER)
+    assert r.status_code == 200 and "DASHBOARD-MARKER" in r.text
+
+
+def test_anonymous_and_viewer_still_get_the_public_chat_at_root(client, dist):
+    anonymous = client.get("/")
+    viewer = client.get("/", cookies=_viewer_cookie())
+    for r in (anonymous, viewer):
+        assert r.status_code == 200 and "DASHBOARD-MARKER" not in r.text
+        assert r.content == (main.STATIC_DIR / "index.html").read_bytes()
+
+
+def test_owner_gets_the_public_chat_when_no_dashboard_build_exists(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "DASHBOARD_DIR", tmp_path / "missing")
+    r = client.get("/", headers=OWNER)
+    assert r.status_code == 200 and "DASHBOARD-MARKER" not in r.text
+    assert r.content == (main.STATIC_DIR / "index.html").read_bytes()
+
+
+def test_site_verification_still_applies_to_the_public_path(client, dist, monkeypatch):
+    monkeypatch.setenv("GOOGLE_SITE_VERIFICATION", "abc123")
+    assert 'content="abc123"' in client.get("/").text
+
+
+def test_built_assets_are_served_but_nothing_else_from_the_build_or_source(client, dist):
+    assert client.get("/dashboard-assets/assets/app.js").text == "console.log(1)"
+    assert client.get("/dashboard-assets/secret.txt").status_code == 404
+    assert client.get("/dashboard-assets/assets/../secret.txt").status_code == 404
+    assert client.get("/dashboard-assets/src/main.tsx").status_code == 404

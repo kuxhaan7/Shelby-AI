@@ -38,6 +38,8 @@ log = logging.getLogger(__name__)
 configure_logging()
 
 STATIC_DIR = Path(__file__).parent / "static"
+# The built KushEstates dashboard (web/dist). Only the owner is ever served it; see index().
+DASHBOARD_DIR = Path(__file__).resolve().parents[2] / "web" / "dist"
 MAX_WEBHOOK_BYTES = 1024 * 1024
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 UPLOAD_SUFFIXES = (".csv", ".csv.gz")
@@ -79,6 +81,20 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+class _DashboardAssets(StaticFiles):
+    """Serves only DASHBOARD_DIR/assets (the built files), looked up per request so a build
+    that appears after startup, or a test's patched DASHBOARD_DIR, is picked up."""
+
+    def lookup_path(self, path: str):
+        self.all_directories = [DASHBOARD_DIR / "assets"]
+        return super().lookup_path(path)
+
+
+# Vite's base is /dashboard-assets/, so the built index.html asks for /dashboard-assets/assets/*.
+# These are the public JS/CSS bundles and hold no secrets; the page itself is owner-only.
+app.mount("/dashboard-assets/assets", _DashboardAssets(directory=STATIC_DIR, check_dir=False), name="dashboard-assets")
 app.include_router(auth_router)
 app.include_router(estates_router)
 
@@ -113,7 +129,11 @@ async def observe(request: Request, call_next):
 # ── Web UI and health ────────────────────────────────────────────────────────
 
 @app.get("/", include_in_schema=False)
-async def index():
+async def index(user: User = Depends(current_user)):
+    # The owner gets the dashboard once it is built; everyone else, always the public chat.
+    dashboard = DASHBOARD_DIR / "index.html"
+    if user.role is Role.OWNER and dashboard.is_file():
+        return FileResponse(dashboard)
     # GOOGLE_SITE_VERIFICATION holds the code for Google's meta-tag verification.
     # (A value ending in .html is the file method, served by the route below.)
     code = os.getenv("GOOGLE_SITE_VERIFICATION", "")
