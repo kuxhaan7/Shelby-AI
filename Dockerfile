@@ -1,3 +1,11 @@
+# ── Stage 0: dashboard build ─────────────────────────────────────────────────
+FROM node:22-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
 # ── Stage 1: build ───────────────────────────────────────────────────────────
 FROM python:3.11-slim AS builder
 
@@ -19,6 +27,8 @@ COPY --from=builder /install /usr/local
 
 WORKDIR /app
 COPY . .
+# The owner-only dashboard, built in the web stage; main.DASHBOARD_DIR serves it from web/dist.
+COPY --from=web /web/dist /app/web/dist
 
 # Download the two search models at build time, so a new instance starts without fetching
 # them from the internet, then forbid downloads at run time.

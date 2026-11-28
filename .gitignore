@@ -31,3 +31,7 @@ plugins/
 tasks/
 update-check.json
 workspace/
+
+# Dashboard
+web/node_modules
+web/dist

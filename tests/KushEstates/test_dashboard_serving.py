@@ -65,3 +65,16 @@ def test_built_assets_are_served_but_nothing_else_from_the_build_or_source(clien
     assert client.get("/dashboard-assets/secret.txt").status_code == 404
     assert client.get("/dashboard-assets/assets/../secret.txt").status_code == 404
     assert client.get("/dashboard-assets/src/main.tsx").status_code == 404
+
+
+def test_every_asset_url_in_a_real_build_resolves(client):
+    """Needs `npm run build` in web/; skipped without it (Docker and CI build it)."""
+    built = main.DASHBOARD_DIR / "index.html"
+    if not built.is_file():
+        pytest.skip("web/dist is not built")
+    import re
+
+    urls = re.findall(r'(?:src|href)="(/dashboard-assets/[^"]+)"', built.read_text(encoding="utf-8"))
+    assert urls
+    for url in urls:
+        assert client.get(url).status_code == 200, url
