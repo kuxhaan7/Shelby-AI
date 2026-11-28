@@ -91,6 +91,6 @@ Reply with ONLY a JSON object, no other text, in exactly this shape:
 {"claims": [{"statement": "one fact in your own words", "source_number": 1, "quote": "exact words from source 1"}]}"""
 
 
-def system_blocks() -> list[dict]:
-    """The system prompt as one Anthropic prompt-caching block (reused across turns at a discount)."""
-    return [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}]
+def system_blocks(text: str | None = None) -> list[dict]:
+    """The system prompt (or `text`, when given) as one Anthropic prompt-caching block (reused across turns at a discount)."""
+    return [{"type": "text", "text": SYSTEM_PROMPT if text is None else text, "cache_control": {"type": "ephemeral"}}]

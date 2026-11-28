@@ -29,3 +29,13 @@ def db(engine):
         with engine.begin() as conn:
             conn.execute(text("TRUNCATE " + ", ".join('"%s"' % n for n in names) + " CASCADE"))
     yield engine
+
+
+@pytest.fixture
+def fake_model(monkeypatch):
+    """Scripted fake Anthropic client; see tests/KushEstates/fakes.py for how to script replies."""
+    from tests.KushEstates.fakes import FakeClient
+
+    monkeypatch.setattr("shelby.agent.anthropic.Anthropic", FakeClient)
+    FakeClient.script, FakeClient.chunks, FakeClient.last = [], [], None
+    return FakeClient

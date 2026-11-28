@@ -178,6 +178,31 @@ def guard_chat(request: Request, user: User = Depends(current_user)) -> User:
 _owner_agent: ShelbyAgent | None = None
 
 
+def _ledger():
+    """The usage ledger, or None when no database is configured (Task 9 swaps in the container's)."""
+    from ..KushEstates import db
+    from ..KushEstates.ledger import Ledger
+
+    return Ledger(db.get_engine()) if db.database_url() else None
+
+
+def _record_owner_usage(usage) -> None:
+    """Record the owner agent's spend in the ledger; does nothing without a database."""
+    from datetime import datetime, timezone
+
+    from ..KushEstates.ledger import LedgerEntry
+
+    ledger = _ledger()
+    if ledger is None:
+        return
+    ledger.record(LedgerEntry(
+        ts=datetime.now(timezone.utc), workspace="kushestates", agent="shelby", deal_id=None,
+        model=usage.model, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens,
+        cache_read_tokens=usage.cache_read_tokens, cache_write_tokens=usage.cache_write_tokens,
+        cost_usd=usage.cost_usd,
+    ))
+
+
 def _respond(messages: list[dict], user: User) -> public_chat.PublicReply:
     """The owner gets the full agent (tools, memory, skills, web search, MCP). Everyone else
     gets the document chat, which has no tools and can't reach anything private."""
@@ -185,7 +210,8 @@ def _respond(messages: list[dict], user: User) -> public_chat.PublicReply:
     if user.role is not Role.OWNER:
         return public_chat.respond(messages, visibilities_for(user))
     if _owner_agent is None:
-        _owner_agent = ShelbyAgent(user=user, notes_store=notes, skill_registry=skills)
+        _owner_agent = ShelbyAgent(user=user, notes_store=notes, skill_registry=skills,
+                                   usage_sink=_record_owner_usage)
     files: list[str] = []
     text, usage = _owner_agent.chat_with_usage(messages, collect_files=files)
     return public_chat.PublicReply(text, kind="agent", model=usage.model, cost_usd=usage.cost_usd,

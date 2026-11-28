@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from typing import Any
 
@@ -36,10 +36,13 @@ MODEL_CHAIN: list[str] = list(dict.fromkeys([
 _FALLBACK_STATUS_CODES = {429, 500, 502, 503, 529}
 
 
-def _cached_tools(user: User) -> list[dict]:
-    """The tools this user may use, with a cache breakpoint on the last one so the whole
-    tools payload is cached across turns. Builds a new list; the shared schemas stay unmutated."""
+def _cached_tools(user: User, allowed: frozenset[str] | None = None) -> list[dict]:
+    """The tools this user may use (narrowed to `allowed` when given), with a cache breakpoint on
+    the last one so the whole tools payload is cached across turns. Builds a new list; the shared
+    schemas stay unmutated."""
     tools = schemas_for(user)
+    if allowed is not None:
+        tools = [t for t in tools if t["name"] in allowed]
     if tools:
         tools[-1] = {**tools[-1], "cache_control": {"type": "ephemeral"}}
     return tools
@@ -90,12 +93,21 @@ class ShelbyAgent:
         user: User = OWNER_USER,
         notes_store: NotesStore | None = None,
         skill_registry: SkillRegistry | None = None,
+        *,
+        system: str | None = None,
+        allowed_tools: frozenset[str] | None = None,
+        model: str | None = None,
+        usage_sink: Callable[[TokenUsage], None] | None = None,
     ) -> None:
         mcp_client.ensure_registered()  # adds MCP tools when SHELBY_MCP=on (once per process)
         self._client = anthropic.Anthropic()
         self._user = user
         self._notes = notes_store or NotesStore()
         self._skills = skill_registry or SkillRegistry()
+        self._system = system
+        self._allowed_tools = allowed_tools
+        self._models = list(dict.fromkeys([model, *MODEL_CHAIN])) if model else MODEL_CHAIN
+        self._usage_sink = usage_sink
 
     def chat(self, messages: list[dict], max_iterations: int = 6) -> str:
         """Run the full agentic loop and return the final text response."""
@@ -111,10 +123,11 @@ class ShelbyAgent:
         Pass a list as *collect_files* to receive the paths of any files the
         agent queued for delivery (via the send_file tool) during this call.
         """
-        for model in MODEL_CHAIN:
+        for model in self._models:
             try:
                 text, usage = self._run(messages, model, max_iterations, collect_files)
                 usage.log()
+                self._report(usage)
                 return text, usage
             except Exception as exc:
                 if not _should_fall_back(exc, model):
@@ -122,14 +135,23 @@ class ShelbyAgent:
                 log.warning("Model %s failed (%s), falling back.", model, exc)
         raise RuntimeError("unreachable: MODEL_CHAIN is never empty")
 
+    def _report(self, usage: TokenUsage) -> None:
+        """Hand the finished chat's usage to the sink. A broken sink never breaks the chat."""
+        if self._usage_sink is None:
+            return
+        try:
+            self._usage_sink(usage)
+        except Exception:
+            log.exception("usage sink failed; continuing")
+
     def _run(
         self, messages: list[dict], model: str, max_iterations: int,
         collect_files: list[str] | None = None,
     ) -> tuple[str, TokenUsage]:
         msgs = list(messages)
         usage = TokenUsage(model=model)
-        system = system_blocks()
-        tools = _cached_tools(self._user)
+        system = system_blocks(self._system)
+        tools = _cached_tools(self._user, self._allowed_tools)
 
         for _ in range(max_iterations):
             # A tool-use loop appends a tool_result every round, so re-check the
@@ -150,15 +172,20 @@ class ShelbyAgent:
                 {
                     "type": "tool_result",
                     "tool_use_id": block.id,
-                    "content": str(dispatch(
-                        block.name, block.input,
-                        notes_store=self._notes, skill_registry=self._skills, outbox=collect_files, user=self._user,
-                    )),
+                    "content": self._call_tool(block, collect_files),
                 }
                 for block in response.content if block.type == "tool_use"
             ]})
 
         return "Max iterations reached.", usage
+
+    def _call_tool(self, block: Any, collect_files: list[str] | None) -> str:
+        if self._allowed_tools is not None and block.name not in self._allowed_tools:
+            return f"Tool {block.name} is not available to this agent."
+        return str(dispatch(
+            block.name, block.input,
+            notes_store=self._notes, skill_registry=self._skills, outbox=collect_files, user=self._user,
+        ))
 
     def stream(self, messages: list[dict]) -> Generator[str, None, None]:
         """Stream the final response. No tool calls on this path."""
