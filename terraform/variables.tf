@@ -80,6 +80,20 @@ variable "cpu_always_on" {
   default     = false
 }
 
+# ── Optional production database (Cloud SQL) ────────────────────────────────
+
+variable "enable_database" {
+  description = "Create a Cloud SQL for PostgreSQL 16 instance per tenant for KushEstates and wire it into Cloud Run. Off by default: it is a billed resource."
+  type        = bool
+  default     = false
+}
+
+variable "database_tier" {
+  description = "Cloud SQL machine tier. db-f1-micro is the smallest shared-core tier; check current pricing."
+  type        = string
+  default     = "db-f1-micro"
+}
+
 # ── Secrets contract ────────────────────────────────────────────────────────
 # Names Cloud Run mounts as env vars inside every tenant's container. Actual
 # Secret Manager IDs are namespaced per tenant (acme_ANTHROPIC_API_KEY etc.)

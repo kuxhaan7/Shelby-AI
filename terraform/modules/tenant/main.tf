@@ -74,6 +74,130 @@ resource "google_secret_manager_secret_iam_member" "tenant_access" {
   member    = "serviceAccount:${google_service_account.tenant.email}"
 }
 
+# ── Optional Cloud SQL Postgres (per tenant) ────────────────────────────────
+# Off unless enable_database = true. Reached only through the Cloud Run Cloud SQL
+# connection (unix socket under /cloudsql): there are no authorized networks and no
+# private network, so nothing on the internet can open a database connection.
+# The password and the assembled connection URL are written to Secret Manager and
+# injected as secrets; they also land in the remote Terraform state (the state bucket
+# is access controlled), as does any value Terraform itself creates.
+resource "google_sql_database_instance" "tenant" {
+  count = var.enable_database ? 1 : 0
+
+  name             = "${local.name_prefix}-db"
+  region           = var.region
+  database_version = "POSTGRES_16"
+
+  # Guards against destroy and against a replace that would drop the data.
+  deletion_protection = true
+
+  settings {
+    tier              = var.database_tier
+    edition           = "ENTERPRISE"
+    availability_type = "ZONAL"
+
+    deletion_protection_enabled = true
+
+    backup_configuration {
+      enabled                        = true
+      point_in_time_recovery_enabled = true
+    }
+
+    ip_configuration {
+      # A public address is what the Cloud Run connector uses; with no
+      # authorized_networks nobody can connect to it directly.
+      ipv4_enabled = true
+    }
+
+    user_labels = {
+      tenant = var.tenant_id
+    }
+  }
+}
+
+resource "google_sql_database" "tenant" {
+  count = var.enable_database ? 1 : 0
+
+  name     = "kushestates"
+  instance = google_sql_database_instance.tenant[0].name
+}
+
+resource "random_password" "database" {
+  count = var.enable_database ? 1 : 0
+
+  length  = 32
+  special = false # letters and digits only, so it needs no URL-escaping
+}
+
+resource "google_sql_user" "tenant" {
+  count = var.enable_database ? 1 : 0
+
+  name     = "kushestates"
+  instance = google_sql_database_instance.tenant[0].name
+  password = random_password.database[0].result
+}
+
+resource "google_project_iam_member" "cloudsql_client" {
+  count = var.enable_database ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/cloudsql.client"
+  member  = "serviceAccount:${google_service_account.tenant.email}"
+}
+
+# The password on its own (handy for debugging), and the full SQLAlchemy URL that
+# the app reads as SHELBY_DATABASE_URL.
+resource "google_secret_manager_secret" "database_password" {
+  count     = var.enable_database ? 1 : 0
+  secret_id = "${var.tenant_id}_KUSHESTATES_DB_PASSWORD"
+
+  replication {
+    auto {}
+  }
+
+  labels = {
+    tenant = var.tenant_id
+  }
+}
+
+resource "google_secret_manager_secret_version" "database_password" {
+  count       = var.enable_database ? 1 : 0
+  secret      = google_secret_manager_secret.database_password[0].id
+  secret_data = random_password.database[0].result
+}
+
+resource "google_secret_manager_secret" "database_url" {
+  count     = var.enable_database ? 1 : 0
+  secret_id = "${var.tenant_id}_SHELBY_DATABASE_URL"
+
+  replication {
+    auto {}
+  }
+
+  labels = {
+    tenant = var.tenant_id
+  }
+}
+
+resource "google_secret_manager_secret_version" "database_url" {
+  count  = var.enable_database ? 1 : 0
+  secret = google_secret_manager_secret.database_url[0].id
+  secret_data = format(
+    "postgresql+psycopg://%s:%s@/%s?host=/cloudsql/%s",
+    google_sql_user.tenant[0].name,
+    random_password.database[0].result,
+    google_sql_database.tenant[0].name,
+    google_sql_database_instance.tenant[0].connection_name,
+  )
+}
+
+resource "google_secret_manager_secret_iam_member" "database_url_access" {
+  count     = var.enable_database ? 1 : 0
+  secret_id = google_secret_manager_secret.database_url[0].id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.tenant.email}"
+}
+
 # ── Cloud Run service (per tenant) ──────────────────────────────────────────
 resource "google_cloud_run_v2_service" "tenant" {
   name     = local.name_prefix
@@ -174,9 +298,31 @@ resource "google_cloud_run_v2_service" "tenant" {
         }
       }
 
+      # The database URL (password inside) comes from Secret Manager, never plain config.
+      dynamic "env" {
+        for_each = var.enable_database ? [1] : []
+        content {
+          name = "SHELBY_DATABASE_URL"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.database_url[0].secret_id
+              version = google_secret_manager_secret_version.database_url[0].version
+            }
+          }
+        }
+      }
+
       volume_mounts {
         name       = "data"
         mount_path = "/data"
+      }
+
+      dynamic "volume_mounts" {
+        for_each = var.enable_database ? [1] : []
+        content {
+          name       = "cloudsql"
+          mount_path = "/cloudsql"
+        }
       }
     }
 
@@ -187,12 +333,24 @@ resource "google_cloud_run_v2_service" "tenant" {
         read_only = false
       }
     }
+
+    dynamic "volumes" {
+      for_each = var.enable_database ? [1] : []
+      content {
+        name = "cloudsql"
+        cloud_sql_instance {
+          instances = [google_sql_database_instance.tenant[0].connection_name]
+        }
+      }
+    }
   }
 
   depends_on = [
     google_secret_manager_secret_iam_member.tenant_access,
     google_secret_manager_secret_version.placeholder,
     google_storage_bucket_iam_member.data_access,
+    google_secret_manager_secret_iam_member.database_url_access,
+    google_project_iam_member.cloudsql_client,
   ]
 }
 

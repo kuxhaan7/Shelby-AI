@@ -58,6 +58,18 @@ variable "cpu_always_on" {
   default = false
 }
 
+variable "enable_database" {
+  description = "Create a Cloud SQL for PostgreSQL 16 instance for this tenant and connect Cloud Run to it."
+  type        = bool
+  default     = false
+}
+
+variable "database_tier" {
+  description = "Cloud SQL machine tier (shared-core by default)."
+  type        = string
+  default     = "db-f1-micro"
+}
+
 variable "public_url" {
   description = "The address people open Shelby at, e.g. https://shelby-default-xxxx-uc.a.run.app. Login sends people back here. Empty = use the custom domain."
   type        = string

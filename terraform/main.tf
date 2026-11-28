@@ -11,10 +11,13 @@ locals {
     "iam.googleapis.com",
     "cloudbuild.googleapis.com",
   ]
+
+  # Only enabled when the optional Cloud SQL database is turned on.
+  database_apis = var.enable_database ? ["sqladmin.googleapis.com"] : []
 }
 
 resource "google_project_service" "enabled" {
-  for_each                   = toset(local.required_apis)
+  for_each                   = toset(concat(local.required_apis, local.database_apis))
   service                    = each.value
   disable_dependent_services = false
   disable_on_destroy         = false
@@ -73,6 +76,8 @@ module "tenant" {
   min_instances   = var.min_instances
   memory          = var.memory
   cpu_always_on   = var.cpu_always_on
+  enable_database = var.enable_database
+  database_tier   = var.database_tier
 
   # Per-tenant maps default to empty — a tenant only gets a custom domain or
   # verification code if you set one explicitly.

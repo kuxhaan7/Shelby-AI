@@ -214,6 +214,63 @@ custom_domains = {
 Each domain still needs its own CNAME to `ghs.googlehosted.com` and
 Search Console verification. See `docs/GCP_MIGRATION.md`.
 
+## Optional: Cloud SQL Postgres for KushEstates
+
+KushEstates keeps its data in PostgreSQL. In production that is Cloud SQL,
+behind the variable `enable_database` (default `false`, so by default the
+plan changes nothing). `database_tier` picks the machine (default
+`db-f1-micro`, the smallest shared-core tier).
+
+With `enable_database = true`, each tenant gets:
+
+- a Cloud SQL for PostgreSQL 16 instance `shelby-<tenant>-db` (zonal, same
+  region as Cloud Run, automated backups, deletion protection on, no
+  authorized networks and no private network);
+- one database and one dedicated app user (not `postgres`), `kushestates`;
+- a generated 32-character password (`random_password`, letters and digits
+  only) in Secret Manager as `<tenant>_KUSHESTATES_DB_PASSWORD`;
+- a secret `<tenant>_SHELBY_DATABASE_URL` whose value is the full URL
+  `postgresql+psycopg://user:password@/db?host=/cloudsql/<connection name>`,
+  injected into Cloud Run as `SHELBY_DATABASE_URL` through `secret_key_ref`
+  (the password never appears in plain config or outputs, and no app change
+  is needed);
+- the Cloud Run Cloud SQL connection (mounted at `/cloudsql`), the
+  `roles/cloudsql.client` grant for the tenant's service account, and the
+  `sqladmin.googleapis.com` API.
+
+The password and URL also land in the remote state (the state bucket is
+access controlled). Outputs show only the connection name and the secret id.
+
+**Cost warning:** a small shared-core instance costs roughly ten dollars a
+month, plus storage and backups. Check current pricing before turning it on.
+
+**Order of operations:**
+
+```bash
+terraform plan -var enable_database=true    # read it: only additions, plus one in-place Cloud Run update
+# apply only with the owner's approval:
+terraform apply -var enable_database=true
+```
+
+Keep `enable_database = true` in `terraform.tfvars` afterwards, or the next
+apply will try to remove the database (deletion protection will refuse, but
+do not rely on that).
+
+When the new Cloud Run revision starts, the app runs the Alembic migrations
+itself, serialised across instances by a Postgres advisory lock, so no
+manual migration step is needed.
+
+**Connecting for debugging** (the instance is never opened to the internet):
+
+```bash
+# Prompts for the password; read it with:
+#   gcloud secrets versions access latest --secret=default_KUSHESTATES_DB_PASSWORD
+gcloud sql connect shelby-default-db --user=kushestates --database=kushestates
+
+# Or run the Cloud SQL Auth Proxy and point psql at localhost:
+cloud-sql-proxy <project>:us-central1:shelby-default-db
+```
+
 ## Common commands
 
 ```bash
