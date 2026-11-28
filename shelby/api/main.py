@@ -28,6 +28,8 @@ from .. import paths
 from ..scheduler import TaskScheduler
 from ..skills.registry import SkillRegistry
 from ..webhooks import registry as webhooks
+from ..KushEstates import Estates, db
+from .estates_routes import router as estates_router
 from .google_login import router as auth_router
 from .rbac import Permission, Role, User, current_user, require, visibilities_for
 from .models import ChatRequest, ChatResponse, FileLink, TTSRequest, WebhookCreateRequest
@@ -55,9 +57,19 @@ async def lifespan(app: FastAPI):
     scheduler = TaskScheduler(skill_registry=skills)
     await run_in_threadpool(scheduler.start)
 
+    # KushEstates needs Postgres, which is optional: without a URL the app runs as before.
+    app.state.estates = None
+    if db.database_url():
+        app.state.estates = await run_in_threadpool(_open_estates)
+
     yield
 
     scheduler.shutdown()
+
+
+def _open_estates() -> Estates:
+    db.run_migrations()  # before Estates.open, which reads the agents table
+    return Estates.open(db.get_engine())
 
 
 app = FastAPI(
@@ -68,6 +80,7 @@ app = FastAPI(
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(auth_router)
+app.include_router(estates_router)
 
 
 # ── Request IDs and timing ───────────────────────────────────────────────────
@@ -178,24 +191,16 @@ def guard_chat(request: Request, user: User = Depends(current_user)) -> User:
 _owner_agent: ShelbyAgent | None = None
 
 
-def _ledger():
-    """The usage ledger, or None when no database is configured (Task 9 swaps in the container's)."""
-    from ..KushEstates import db
-    from ..KushEstates.ledger import Ledger
-
-    return Ledger(db.get_engine()) if db.database_url() else None
-
-
 def _record_owner_usage(usage) -> None:
-    """Record the owner agent's spend in the ledger; does nothing without a database."""
+    """Record the owner agent's spend in the container's ledger; does nothing without a database."""
     from datetime import datetime, timezone
 
     from ..KushEstates.ledger import LedgerEntry
 
-    ledger = _ledger()
-    if ledger is None:
+    estates = getattr(app.state, "estates", None)  # resolved per call, not captured at startup
+    if estates is None:
         return
-    ledger.record(LedgerEntry(
+    estates.ledger.record(LedgerEntry(
         ts=datetime.now(timezone.utc), workspace="kushestates", agent="shelby", deal_id=None,
         model=usage.model, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens,
         cache_read_tokens=usage.cache_read_tokens, cache_write_tokens=usage.cache_write_tokens,

@@ -44,6 +44,7 @@ class Permission(str, Enum):
     READ_JIRA = "read_jira"
     MANAGE_WEBHOOKS = "manage_webhooks"
     VIEW_ADMIN = "view_admin"
+    MANAGE_ESTATES = "manage_estates"   # the KushEstates workspace: deals, approvals, settings
 
 
 _PUBLIC = frozenset({Permission.CHAT, Permission.SEARCH_PUBLIC_DOCS})

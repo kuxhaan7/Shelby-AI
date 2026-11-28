@@ -113,10 +113,17 @@ def _owner_chat(client):
     )
 
 
-def test_owner_chat_writes_a_ledger_entry_tagged_shelby(owner_client, fake_model, db, monkeypatch):
+@pytest.fixture
+def owner_client_with_db(db, monkeypatch, request):
+    """The owner client for an app started with a database (the container is built at startup)."""
     from tests.KushEstates.conftest import TEST_URL
 
     monkeypatch.setenv("SHELBY_DATABASE_URL", TEST_URL)
+    return request.getfixturevalue("owner_client")
+
+
+def test_owner_chat_writes_a_ledger_entry_tagged_shelby(owner_client_with_db, fake_model, db):
+    owner_client = owner_client_with_db
     fake_model.script += [reply("end_turn", text("hello"))]
     assert _owner_chat(owner_client).status_code == 200
     rows = Ledger(db).entries(datetime.now(timezone.utc).date())

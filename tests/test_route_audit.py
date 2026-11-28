@@ -82,3 +82,11 @@ def test_owner_routes_ask_for_owner_permissions():
     assert required[("GET", "/admin/metrics")] == {Permission.VIEW_ADMIN}
     assert required[("POST", "/webhooks")] == {Permission.MANAGE_WEBHOOKS}
     assert required[("DELETE", "/webhooks/{name}")] == {Permission.MANAGE_WEBHOOKS}
+
+
+def test_estates_routes_require_the_estates_permission():
+    required = {(m, p): _permissions(r.dependant) | set(inherited) for m, p, r, inherited in _routes()}
+    estates = {key: perms for key, perms in required.items() if key[1].startswith("/estates")}
+    assert required[("GET", "/estates/deals")] == {Permission.MANAGE_ESTATES}
+    assert len(estates) >= 15
+    assert all(perms == {Permission.MANAGE_ESTATES} for perms in estates.values()), estates

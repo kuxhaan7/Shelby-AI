@@ -1,0 +1,253 @@
+"""The /estates API: owner-only, backed by Postgres, errors mapped to status codes."""
+
+import re
+
+import pytest
+
+pytest.importorskip("fastapi")
+pytest.importorskip("apscheduler")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+import shelby.paths as paths  # noqa: E402
+from shelby.api import main, sessions  # noqa: E402
+from shelby.api.estates_routes import router  # noqa: E402
+from tests.KushEstates.conftest import TEST_URL  # noqa: E402
+from tests.KushEstates.fakes import reply, text  # noqa: E402
+
+OWNER = {"Authorization": "Bearer owner-secret"}
+
+
+def _app_client(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
+    monkeypatch.setenv("SHELBY_OWNER_TOKEN", "owner-secret")
+    monkeypatch.setenv("SHELBY_SESSION_SECRET", "x" * 40)
+    monkeypatch.setenv("SHELBY_VIEWER_EMAILS", "guest@example.com")
+    monkeypatch.delenv("SHELBY_OWNER_EMAILS", raising=False)
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    monkeypatch.setattr(main, "_owner_agent", None)
+    return TestClient(main.app)
+
+
+@pytest.fixture
+def client(db, fake_model, tmp_path, monkeypatch):
+    monkeypatch.setenv("SHELBY_DATABASE_URL", TEST_URL)
+    with _app_client(tmp_path, monkeypatch) as c:
+        yield c
+
+
+@pytest.fixture
+def nodb_client(tmp_path, monkeypatch):
+    monkeypatch.delenv("SHELBY_DATABASE_URL", raising=False)
+    with _app_client(tmp_path, monkeypatch) as c:
+        yield c
+
+
+def _new_deal(client, **extra):
+    r = client.post("/estates/deals", json={"address": "12 Oak St", **extra}, headers=OWNER)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _concrete(path):
+    return re.sub(r"\{[^}]+\}", "x", path)
+
+
+def test_estates_routes_return_503_when_no_database_is_configured(nodb_client):
+    assert main.app.state.estates is None
+    r = nodb_client.get("/estates/deals", headers=OWNER)
+    assert r.status_code == 503
+    assert r.json()["detail"] == "KushEstates database is not configured"
+    assert nodb_client.get("/estates/overview", headers=OWNER).status_code == 503
+    assert nodb_client.get("/health").status_code == 200
+
+
+def test_anonymous_and_viewer_are_refused_on_every_estates_route(nodb_client):
+    calls = [(m, _concrete(r.path)) for r in router.routes for m in r.methods - {"HEAD", "OPTIONS"}]
+    assert len(calls) >= 15
+    for method, url in calls:
+        anon = nodb_client.request(method, url, json={})
+        assert anon.status_code in (401, 403), (method, url, anon.status_code)
+    nodb_client.cookies.set(sessions.SESSION_COOKIE,
+                            sessions.sign({"sub": "1", "email": "guest@example.com"}, sessions.SESSION_SALT))
+    for method, url in calls:
+        viewer = nodb_client.request(method, url, json={})
+        assert viewer.status_code == 403, (method, url, viewer.status_code)
+
+
+def test_create_get_and_list_deals(client):
+    deal = _new_deal(client, state="NJ", seller_name="Sam", numbers={"asking_price": 150000})
+    assert re.fullmatch(r"[0-9a-f]{32}", deal["id"])
+    assert deal["version"] == 1 and deal["stage"] == "lead"
+    got = client.get(f"/estates/deals/{deal['id']}", headers=OWNER)
+    assert got.status_code == 200 and got.json()["numbers"]["asking_price"] == 150000
+    listed = client.get("/estates/deals", headers=OWNER).json()
+    assert [d["id"] for d in listed] == [deal["id"]]
+
+
+def test_patch_with_a_stale_version_is_409_with_current_version(client):
+    deal = _new_deal(client)
+    url = f"/estates/deals/{deal['id']}"
+    ok = client.patch(url, json={"expected_version": 1, "notes": "hello"}, headers=OWNER)
+    assert ok.status_code == 200 and ok.json()["version"] == 2 and ok.json()["notes"] == "hello"
+    stale = client.patch(url, json={"expected_version": 1, "notes": "again"}, headers=OWNER)
+    assert stale.status_code == 409
+    assert stale.json()["current_version"] == 2 and "detail" in stale.json()
+
+
+def test_string_currency_like_320000_dollars_is_422(client):
+    r = client.post("/estates/deals", json={"address": "1 A St", "numbers": {"arv": "$320,000"}}, headers=OWNER)
+    assert r.status_code == 422
+    r = client.post("/estates/deals", json={"address": "1 A St", "numbers": {"arv": "320000"}}, headers=OWNER)
+    assert r.status_code == 422
+    deal = _new_deal(client)
+    r = client.patch(f"/estates/deals/{deal['id']}",
+                     json={"expected_version": 1, "numbers": {"asking_price": "$1"}}, headers=OWNER)
+    assert r.status_code == 422
+
+
+@pytest.mark.parametrize("field", ["stage", "history", "id", "version", "workspace", "dead_reason", "bogus"])
+def test_bodies_reject_fields_the_owner_may_not_set(client, field):
+    assert client.post("/estates/deals", json={"address": "1 A St", field: "x"}, headers=OWNER).status_code == 422
+    deal = _new_deal(client)
+    r = client.patch(f"/estates/deals/{deal['id']}", json={"expected_version": 1, field: "x"}, headers=OWNER)
+    assert r.status_code == 422
+    assert client.get(f"/estates/deals/{deal['id']}", headers=OWNER).json()["stage"] == "lead"
+
+
+def test_a_deal_id_with_path_characters_is_404(client):
+    assert client.get("/estates/deals/..%2F..%2Fx", headers=OWNER).status_code == 404
+    assert client.get("/estates/deals/not-a-real-id", headers=OWNER).status_code == 404
+    assert client.patch("/estates/deals/not-a-real-id", json={"expected_version": 1}, headers=OWNER).status_code == 404
+    assert client.post("/estates/deals/not-a-real-id/analysis", headers=OWNER).status_code == 404
+
+
+def test_analysis_with_two_comps_is_422(client):
+    comps = [{"address": f"{i} B St", "sold_price": 200000, "sqft": 1000} for i in (1, 2)]
+    deal = _new_deal(client, numbers={"comps": comps, "subject_sqft": 1000, "repairs": 20000})
+    r = client.post(f"/estates/deals/{deal['id']}/analysis", headers=OWNER)
+    assert r.status_code == 422
+
+
+def test_analysis_returns_figures_and_changes_nothing(client):
+    comps = [{"address": f"{i} B St", "sold_price": 200000, "sqft": 1000} for i in (1, 2, 3)]
+    deal = _new_deal(client, numbers={"comps": comps, "subject_sqft": 1000, "repairs": 20000})
+    r = client.post(f"/estates/deals/{deal['id']}/analysis", headers=OWNER)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["arv"] == 200000 and "| MAO |" in body["render"]
+    assert client.get(f"/estates/deals/{deal['id']}", headers=OWNER).json()["version"] == 1
+
+
+def test_move_changes_stage_only_with_a_reason_and_creates_the_entry_task(client):
+    deal = _new_deal(client)
+    url = f"/estates/deals/{deal['id']}/move"
+    assert client.post(url, json={"stage": "analysis", "expected_version": 1}, headers=OWNER).status_code == 422
+    assert client.post(url, json={"stage": "analysis", "reason": " ", "expected_version": 1},
+                       headers=OWNER).status_code == 422
+    assert client.post(url, json={"stage": "lead", "reason": "x", "expected_version": 1},
+                       headers=OWNER).status_code == 400
+    stale = client.post(url, json={"stage": "analysis", "reason": "go", "expected_version": 9}, headers=OWNER)
+    assert stale.status_code == 409 and stale.json()["current_version"] == 1
+    ok = client.post(url, json={"stage": "analysis", "reason": "go", "expected_version": 1}, headers=OWNER)
+    assert ok.status_code == 200 and ok.json()["stage"] == "analysis"
+    tasks = client.get("/estates/tasks", params={"deal_id": deal["id"]}, headers=OWNER).json()
+    assert len(tasks) == 1
+
+
+def test_tasks_create_list_and_patch(client):
+    deal = _new_deal(client)
+    t = client.post("/estates/tasks", json={"title": "Call back", "assignee": "kushaan", "deal_id": deal["id"]},
+                    headers=OWNER)
+    assert t.status_code == 201 and t.json()["source"] == "human"
+    assert client.post("/estates/tasks", json={"title": "x", "assignee": "k", "deal_id": "nope"},
+                       headers=OWNER).status_code == 404
+    url = f"/estates/tasks/{t.json()['id']}"
+    done = client.patch(url, json={"expected_version": 1, "status": "done"}, headers=OWNER)
+    assert done.status_code == 200 and done.json()["status"] == "done"
+    assert client.patch(url, json={"expected_version": 1, "status": "open"}, headers=OWNER).status_code == 409
+    assert client.get("/estates/tasks", params={"status": "open"}, headers=OWNER).json() == []
+    assert len(client.get("/estates/tasks", params={"status": "done"}, headers=OWNER).json()) == 1
+    assert client.patch(url, json={"expected_version": 2, "source": "orchestrator"}, headers=OWNER).status_code == 422
+
+
+def test_run_then_decision_flow_through_http(client, fake_model):
+    deal = _new_deal(client, seller_name="Sam")
+    fake_model.script += [reply("end_turn", text("Hi Sam, this is Kushaan. Are you open to an offer?"))]
+    run = client.post(f"/estates/deals/{deal['id']}/run", json={"kind": "call_script"}, headers=OWNER)
+    assert run.status_code == 200, run.text
+    approval = run.json()
+    assert approval["status"] == "pending" and approval["kind"] == "call_script"
+
+    pending = client.get("/estates/approvals", params={"status": "pending", "deal_id": deal["id"]}, headers=OWNER)
+    assert [a["id"] for a in pending.json()] == [approval["id"]]
+
+    decided = client.post(f"/estates/approvals/{approval['id']}/decision",
+                          json={"decision": "approve"}, headers=OWNER)
+    assert decided.status_code == 200 and decided.json()["status"] == "approved"
+    tasks = client.get("/estates/tasks", params={"deal_id": deal["id"]}, headers=OWNER).json()
+    assert [t["title"] for t in tasks] == ["Make the call using the approved script"]
+
+    again = client.post(f"/estates/approvals/{approval['id']}/decision", json={"decision": "approve"}, headers=OWNER)
+    assert again.status_code == 409
+
+
+def test_run_error_mapping(client, fake_model):
+    deal = _new_deal(client)
+    url = f"/estates/deals/{deal['id']}/run"
+    assert client.post(url, json={"kind": "nope"}, headers=OWNER).status_code == 400
+    assert client.post(url, json={"kind": "offer"}, headers=OWNER).status_code == 400
+    fake_model.script += [RuntimeError("boom")]
+    assert client.post(url, json={"kind": "call_script"}, headers=OWNER).status_code == 502
+    client.post(f"/estates/deals/{deal['id']}/move",
+                json={"stage": "closing", "reason": "x", "expected_version": 1}, headers=OWNER)
+    assert client.post(url, json={"kind": "call_script"}, headers=OWNER).status_code == 400  # no agent there
+
+
+def test_a_failed_check_decision_is_409_with_the_checks(client, fake_model):
+    deal = _new_deal(client)
+    fake_model.script += [reply("end_turn", text("Hi, I own this property and will sell it to you."))]
+    approval = client.post(f"/estates/deals/{deal['id']}/run", json={"kind": "call_script"}, headers=OWNER).json()
+    url = f"/estates/approvals/{approval['id']}/decision"
+    r = client.post(url, json={"decision": "approve"}, headers=OWNER)
+    assert r.status_code == 409
+    failed = [c for c in r.json()["checks"] if not c["passed"]]
+    assert failed and failed[0]["rule"] == "no_ownership_claim" and "detail" in r.json()
+    over = client.post(url, json={"decision": "approve", "override_reason": "owner confirmed it is a joke"},
+                       headers=OWNER)
+    assert over.status_code == 200 and over.json()["override_reason"]
+
+
+def test_overview_counts_deals_by_stage_and_pending_approvals(client, fake_model):
+    first, second = _new_deal(client), _new_deal(client)
+    client.post(f"/estates/deals/{second['id']}/move",
+                json={"stage": "analysis", "reason": "go", "expected_version": 1}, headers=OWNER)
+    fake_model.script += [reply("end_turn", text("Hello there."))]
+    client.post(f"/estates/deals/{first['id']}/run", json={"kind": "call_script"}, headers=OWNER)
+    r = client.get("/estates/overview", headers=OWNER)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["deals_by_stage"]["lead"] == 1 and body["deals_by_stage"]["analysis"] == 1
+    assert body["deals_by_stage"]["dead"] == 0 and len(body["deals_by_stage"]) == 12
+    assert body["pending_approvals"] == 1 and body["open_tasks"] == 1
+    assert body["spend_today_usd"] > 0
+    assert set(body["review"]) == {"closed_deals", "avg_days_lead_to_contract", "avg_days_contract_to_closing"}
+
+
+def test_agents_are_listed(client):
+    names = [a["name"] for a in client.get("/estates/agents", headers=OWNER).json()]
+    assert "acquisitions" in names
+
+
+def test_settings_round_trip(client):
+    current = client.get("/estates/settings", headers=OWNER).json()
+    assert current["flip_rate"] == 0.7
+    current["flip_rate"] = 0.65
+    current["default_assignment_fee"] = 10000
+    put = client.put("/estates/settings", json=current, headers=OWNER)
+    assert put.status_code == 200 and put.json()["flip_rate"] == 0.65
+    again = client.get("/estates/settings", headers=OWNER).json()
+    assert again["flip_rate"] == 0.65 and again["default_assignment_fee"] == 10000
+    assert client.put("/estates/settings", json={**current, "surprise": 1}, headers=OWNER).status_code == 422
+    assert client.put("/estates/settings", json={**current, "repair_ranges": {"light": [1, 2]}},
+                      headers=OWNER).status_code == 422
