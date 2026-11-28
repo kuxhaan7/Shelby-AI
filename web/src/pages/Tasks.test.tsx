@@ -7,6 +7,24 @@ import Tasks from "./Tasks";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Tasks", () => {
+  it("a version conflict on a task offers Reload, which refetches", async () => {
+    let gets = 0;
+    mockApi({
+      "GET /estates/tasks": () => {
+        gets += 1;
+        return { json: [makeTask()] };
+      },
+      "PATCH /estates/tasks/t1": { status: 409, json: { detail: "conflict", current_version: 3 } },
+    });
+    renderAt(<Tasks />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Mark done: Call the seller" }));
+    expect(await screen.findByText("This changed elsewhere. Reload to continue.")).toBeInTheDocument();
+    const before = gets;
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    await vi.waitFor(() => expect(gets).toBeGreaterThan(before));
+  });
+
   it("marks a task done and adds a task", async () => {
     const calls = mockApi({
       "GET /estates/tasks": { json: [makeTask(), makeTask({ id: "t2", title: "Old one", status: "done" })] },

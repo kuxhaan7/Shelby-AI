@@ -6,10 +6,21 @@ import CompsEditor from "./CompsEditor";
 import ErrorNote from "./ErrorNote";
 import { btnCls, Field, inputCls } from "./ui";
 
-export default function DealForm({ deal, onReload }: { deal: Deal; onReload: () => void }) {
+export default function DealForm({
+  deal,
+  onReload,
+  saved,
+  onSaved,
+  onDirty,
+}: {
+  deal: Deal;
+  onReload: () => void;
+  saved: boolean;
+  onSaved: () => void;
+  onDirty: () => void;
+}) {
   const [form, setForm] = useState<FormState>(() => fromDeal(deal));
   const [errors, setErrors] = useState<Errors>({});
-  const [saved, setSaved] = useState(false);
   const patch = usePatchDeal(deal.id);
 
   const text = (key: keyof FormState & string, label: string) => (
@@ -26,12 +37,15 @@ export default function DealForm({ deal, onReload }: { deal: Deal; onReload: () 
     <form
       className="space-y-6"
       noValidate
+      onChange={onDirty}
       onSubmit={(e) => {
         e.preventDefault();
-        setSaved(false);
+        onDirty();
         const built = buildPatch(form, deal.version);
         setErrors(built.ok ? {} : built.errors);
-        if (built.ok) patch.mutate(built.body, { onSuccess: () => setSaved(true) });
+        // The form remounts when the saved version arrives, which drops per-call callbacks, so the
+        // confirmation lives in the parent and is reported from the promise instead.
+        if (built.ok) patch.mutateAsync(built.body).then(onSaved, () => undefined);
       }}
     >
       <div className="grid gap-3 md:grid-cols-2">

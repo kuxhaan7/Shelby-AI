@@ -17,6 +17,11 @@ export function formatUsd(value: number | null | undefined): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 }
 
+/** Dollars and cents, for small amounts such as daily LLM spend. */
+export function formatCents(value: number): string {
+  return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export function stageLabel(stage: string): string {
   const words = stage.replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);

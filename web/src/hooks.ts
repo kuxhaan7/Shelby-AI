@@ -30,15 +30,20 @@ export const useApprovals = () =>
 export const useAgents = () =>
   useQuery({ queryKey: ["agents"], queryFn: () => api<AgentDefinition[]>("/estates/agents") });
 
+const KEYS = ["deals", "tasks", "approvals", "overview"];
+
+/** Refetches everything the dashboard shows; the Reload button after a conflict uses it. */
+export function useRefreshAll() {
+  const client = useQueryClient();
+  return () => Promise.all(KEYS.map((key) => client.invalidateQueries({ queryKey: [key] })));
+}
+
 /** A mutation that refreshes deals, tasks, approvals and the overview once it succeeds. */
 function useEstatesMutation<V, R>(fn: (v: V) => Promise<R>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () =>
-      Promise.all(
-        ["deals", "tasks", "approvals", "overview"].map((key) => client.invalidateQueries({ queryKey: [key] })),
-      ),
+    onSuccess: () => Promise.all(KEYS.map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
 }
 
@@ -71,11 +76,15 @@ export const usePatchTask = () =>
     api<Task>(`/estates/tasks/${id}`, json("PATCH", body)),
   );
 
-export const useDecide = () =>
-  useEstatesMutation(
-    ({ id, ...body }: { id: string; decision: "approve" | "edit" | "reject"; edited_body?: string; override_reason?: string }) =>
+/** A refused decision (already decided, stale) leaves the lists out of date, so it refreshes them too. */
+export function useDecide() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; decision: "approve" | "edit" | "reject"; edited_body?: string; override_reason?: string }) =>
       api<Approval>(`/estates/approvals/${id}/decision`, json("POST", body)),
-  );
+    onSettled: () => Promise.all(KEYS.map((key) => client.invalidateQueries({ queryKey: [key] }))),
+  });
+}
 
 export const useAsk = () =>
   useMutation({

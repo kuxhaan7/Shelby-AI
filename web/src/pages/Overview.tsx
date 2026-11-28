@@ -1,7 +1,7 @@
 import ErrorNote from "../components/ErrorNote";
 import { Loading, PageHeader } from "../components/ui";
 import { useOverview } from "../hooks";
-import { formatUsd } from "../lib/money";
+import { formatCents } from "../lib/money";
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -29,7 +29,7 @@ export default function Overview() {
         <Stat label="Deals in pipeline" value={String(inPipeline)} />
         <Stat label="Pending approvals" value={String(o.pending_approvals)} />
         <Stat label="Open tasks" value={String(o.open_tasks)} />
-        <Stat label="Spend today" value={formatUsd(o.spend_today_usd)} />
+        <Stat label="Spend today" value={formatCents(o.spend_today_usd)} />
       </div>
       <h2 className="mt-6 mb-2 text-sm font-semibold">Deal review</h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

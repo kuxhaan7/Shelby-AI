@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useDecide } from "../hooks";
 import { stageLabel } from "../lib/money";
@@ -6,7 +6,19 @@ import type { Approval } from "../types";
 import ErrorNote from "./ErrorNote";
 import { btnCls, Field, ghostBtnCls, inputCls } from "./ui";
 
-export default function ApprovalCard({ approval, onReload }: { approval: Approval; onReload: () => void }) {
+export default function ApprovalCard({
+  approval,
+  onReload,
+  highlighted = false,
+}: {
+  approval: Approval;
+  onReload: () => void;
+  highlighted?: boolean;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (highlighted) ref.current?.scrollIntoView?.({ block: "center" });
+  }, [highlighted]);
   const decide = useDecide();
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(approval.draft);
@@ -18,7 +30,11 @@ export default function ApprovalCard({ approval, onReload }: { approval: Approva
   const canApprove = !decide.isPending && (!anyFailed || reason.trim() !== "");
 
   return (
-    <article className="rounded border border-line bg-surface p-4">
+    <article
+      ref={ref}
+      aria-current={highlighted ? "true" : undefined}
+      className={`rounded border bg-surface p-4 ${highlighted ? "border-accent ring-2 ring-accent" : "border-line"}`}
+    >
       <header className="flex flex-wrap items-center gap-2 text-sm">
         <strong>{approval.kind.replace(/_/g, " ")}</strong>
         <span className="text-muted">by {approval.agent}</span>
@@ -100,9 +116,9 @@ export default function ApprovalCard({ approval, onReload }: { approval: Approva
               Reject
             </button>
           </div>
-          <ErrorNote error={decide.error} onReload={onReload} />
         </div>
       )}
+      <ErrorNote error={decide.error} onReload={onReload} />
     </article>
   );
 }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import DealForm from "../components/DealForm";
 import ErrorNote from "../components/ErrorNote";
@@ -11,6 +12,7 @@ import { stageLabel } from "../lib/money";
 export default function DealDetail() {
   const { id = "" } = useParams();
   const deal = useDeal(id);
+  const [saved, setSaved] = useState(false);
   if (deal.isPending) return <Loading />;
   if (deal.isError) return <ErrorNote error={deal.error} onReload={() => deal.refetch()} />;
   const d = deal.data;
@@ -26,7 +28,14 @@ export default function DealDetail() {
       </PageHeader>
       <div className="grid gap-8 xl:grid-cols-[2fr_1fr]">
         {/* The key re-seeds the form from the server whenever the deal's version changes (after Reload or a save). */}
-        <DealForm key={d.version} deal={d} onReload={reload} />
+        <DealForm
+          key={d.version}
+          deal={d}
+          onReload={reload}
+          saved={saved}
+          onSaved={() => setSaved(true)}
+          onDirty={() => setSaved(false)}
+        />
         <div className="space-y-8">
           <RunPanel deal={d} />
           <MovePanel key={d.version} deal={d} onReload={reload} />

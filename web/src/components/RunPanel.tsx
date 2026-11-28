@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useAnalysis, useRunAgent } from "../hooks";
+import { useAnalysis, useRefreshAll, useRunAgent } from "../hooks";
 import type { Deal } from "../types";
 import ErrorNote from "./ErrorNote";
 import { btnCls, Field, ghostBtnCls, inputCls } from "./ui";
@@ -9,6 +9,7 @@ import { btnCls, Field, ghostBtnCls, inputCls } from "./ui";
 export default function RunPanel({ deal }: { deal: Deal }) {
   const run = useRunAgent(deal.id);
   const analysis = useAnalysis(deal.id);
+  const refresh = useRefreshAll();
   const [summarizing, setSummarizing] = useState(false);
   const [notes, setNotes] = useState("");
   const [missingNotes, setMissingNotes] = useState(false);
@@ -69,11 +70,11 @@ export default function RunPanel({ deal }: { deal: Deal }) {
       )}
 
       {busy && <p className="text-sm text-muted">Working...</p>}
-      <ErrorNote error={run.error ?? analysis.error} />
+      <ErrorNote error={run.error ?? analysis.error} onReload={() => void refresh()} />
       {run.data && (
         <p className="text-sm">
           Draft ready.{" "}
-          <Link className="underline" to="/approvals">
+          <Link className="underline" to={`/approvals/${run.data.id}`}>
             Review approval
           </Link>
         </p>

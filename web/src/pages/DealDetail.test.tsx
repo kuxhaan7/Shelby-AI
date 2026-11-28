@@ -32,6 +32,23 @@ describe("Deal detail", () => {
     expect(typeof body.numbers.arv).toBe("number");
   });
 
+  it("shows Saved. after a successful save even though the form remounts on the new version", async () => {
+    let version = 1;
+    mockApi({
+      "GET /estates/deals/d1": () => ({ json: makeDeal({ version }) }),
+      "PATCH /estates/deals/d1": () => {
+        version = 2;
+        return { json: makeDeal({ version: 2 }) };
+      },
+    });
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Save deal" }));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Seller name"), "x");
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+  });
+
   it("a 409 version conflict shows the reload message", async () => {
     let gets = 0;
     mockApi({
@@ -84,7 +101,7 @@ describe("Deal detail", () => {
     await user.click(await screen.findByRole("button", { name: "Summarize call" }));
     await user.type(screen.getByLabelText("Call notes"), "Seller wants 200k");
     await user.click(screen.getByRole("button", { name: "Send notes" }));
-    expect(await screen.findByRole("link", { name: /review approval/i })).toHaveAttribute("href", "/approvals");
+    expect(await screen.findByRole("link", { name: /review approval/i })).toHaveAttribute("href", "/approvals/a1");
     expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/run"))?.body).toEqual({
       kind: "call_summary",
       instructions: "Seller wants 200k",

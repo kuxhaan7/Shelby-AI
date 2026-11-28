@@ -52,6 +52,7 @@ export default function App() {
         <Route path="deals/:id" element={<DealDetail />} />
         <Route path="tasks" element={<Tasks />} />
         <Route path="approvals" element={<Approvals />} />
+        <Route path="approvals/:approvalId" element={<Approvals />} />
         <Route path="agents" element={<Agents />} />
         {PLACEHOLDERS.map((s) => (
           <Route key={s.path} path={s.path} element={<Placeholder title={s.title} phase={s.phase} />} />
