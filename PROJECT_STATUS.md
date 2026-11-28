@@ -2,7 +2,7 @@
 
 A living record of what Shelby is, how it was built, and the problems solved along the way.
 
-Last updated: 2026-07-23.
+Last updated: 2026-11-28.
 
 Shelby is a production AI agent built on the Claude API It runs as one deployed service that exposes a web chat interface, backed by tool use, voice, and incoming webhooks. The package is about 1908 lines of Python.
 
@@ -168,6 +168,18 @@ shelby/
 evals_results/     saved evaluation runs
 tests/             tool and eval tests
 ```
+
+## KushEstates, phases 0 and 1 (2026-11-28)
+
+Shipped: a real-estate wholesaling workspace inside Shelby. It is optional (needs `SHELBY_DATABASE_URL`; without it the `/estates` routes answer 503 and every pre-existing test passes with no database).
+
+- Postgres with Alembic migrations; deals, tasks, approvals, a cost ledger and settings.
+- Deal analysis (ARV from comps, repairs, MAO, seller ceiling, stress test) and the Handbook house rules, run as checks on every agent draft.
+- An Acquisitions agent behind an approval-gated orchestrator. Drafts (`call_script`, `call_summary`, `deal_analysis`, `offer`) wait as pending approvals; only an approval moves a deal's stage, a failed check blocks approval unless the owner gives an override reason, and every move is recorded in the deal history.
+- An owner-only `/estates/*` API (deals, tasks, approvals, overview, agents, settings) and a React dashboard in `web/`, built in the Docker image and served at `/` to the owner only. The Handbook is ingested as an owner-only document.
+- An end-to-end test walks a deal from lead to contract over HTTP.
+
+Deliberately not there: no outbound actions of any kind. Nothing is sent, and there is no Gmail, Facebook, Instagram or Twilio integration yet. The production database is the optional Cloud SQL Terraform task; until it is applied, KushEstates runs against a local Postgres.
 
 ## Follow-ups
 

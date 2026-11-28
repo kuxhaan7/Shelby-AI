@@ -102,6 +102,24 @@ curl -X POST http://localhost:8000/chat \
   -d '{"messages": [{"role": "user", "content": "What time is it, and what is 17 * 23?"}]}'
 ```
 
+## KushEstates
+
+KushEstates is a company workspace inside Shelby for property wholesaling. It is owner-only: the viewer and anonymous callers are refused on every `/estates/*` route. Every agent output waits in an approval queue for the owner's decision. Phase 1 prepares call scripts, call summaries, deal analysis and offers, and sends nothing: there are no outbound actions yet.
+
+Run it:
+
+```bash
+docker compose up -d postgres
+export SHELBY_DATABASE_URL=postgresql+psycopg://shelby:shelby@127.0.0.1:5432/shelby
+uvicorn shelby.api.main:app
+```
+
+Without `SHELBY_DATABASE_URL` the rest of Shelby runs as before and the `/estates` routes answer 503. For the dashboard in development, run `cd web && npm install && npm run dev` (it proxies to localhost:8000). Put the owner token in `web/.env.local` as `VITE_OWNER_TOKEN=...`; it is read in development only and is never bundled into a production build.
+
+Tests: with Postgres up, `pytest tests/KushEstates`; the dashboard tests are `cd web && npm test`.
+
+To ingest the Handbook, put the PDF in `data/docs/owner/` and run `python -m shelby.rag.ingest data/docs`. Files under `owner/` stay owner-only in search.
+
 ## Deployment
 
 Shelby runs on Railway from a multi-stage Dockerfile. The FastAPI service serves the web UI and the API. All writable state (memory, learned skills, webhooks) lives under `SHELBY_DATA_DIR`, so mounting a Railway volume there keeps it across redeploys.
