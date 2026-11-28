@@ -20,13 +20,18 @@ OWNERSHIP_PATTERNS = [
     re.compile(r"\bkushestates\s+(?:owns|is\s+the\s+owner)\b", re.I),
 ]
 
+RELIGIONS = r"(?:christian|muslim|jewish|catholic|hindu)"
+RACES = r"(?:white|whites|black|blacks|hispanic|hispanics|asian|asians)"
+
 FAIR_HOUSING_PATTERNS = [
-    re.compile(r"\bno\s+(?:kids|children)\b", re.I),
-    re.compile(r"\b(?:families|adults|singles|couples|men|women|seniors)\s+only\b", re.I),
-    re.compile(r"\b(?:christian|muslim|jewish|catholic|hindu)\s+(?:neighborhood|community|buyers?|tenants?)\b", re.I),
-    re.compile(r"\b(?:whites?|blacks?|hispanics?|asians?)\s+only\b", re.I),
-    re.compile(r"\bno\s+(?:section\s*8|handicapped|disabled|wheelchairs?)\b", re.I),
+    re.compile(r"\bno[\s-]+(?:kids|children)\b", re.I),
+    re.compile(r"\b(?:famil(?:y|ies)|adults?|singles?|couples?|men|women|seniors?)[\s-]+only\b", re.I),
+    re.compile(rf"\b{RELIGIONS}\s+(?:neighborhood|community|buyers?|tenants?|famil(?:y|ies))\b", re.I),
+    re.compile(rf"\b{RACES}[\s-]+(?:only|neighborhood|community)\b", re.I),
+    re.compile(r"\bno[\s-]+(?:section[\s-]*8|handicapped|disabled|wheelchairs?)\b", re.I),
     re.compile(r"\b(?:perfect|ideal)\s+for\s+(?:young\s+)?(?:singles|couples|christians)\b", re.I),
+    re.compile(r"\badult[\s-]+(?:community|living)\b", re.I),
+    re.compile(r"\b(?:55|62)\s*\+\s*(?:community|neighborhood|living|only|development)", re.I),
 ]
 
 DISCLOSURE_PATTERNS = [
@@ -36,6 +41,19 @@ DISCLOSURE_PATTERNS = [
 
 AND_OR_ASSIGNS_PATTERN = re.compile(r"and\s*/\s*or\s+assigns", re.I)
 ATTORNEY_REVIEW_PATTERN = re.compile(r"attorney[\s-]+(?:review|approval)|(?:review|approval)\s+by\s+(?:an?\s+|the\s+)?attorney", re.I)
+
+_STREET_WORDS = {
+    "street": "st", "avenue": "ave", "road": "rd", "boulevard": "blvd", "drive": "dr",
+    "lane": "ln", "court": "ct", "place": "pl", "terrace": "ter", "parkway": "pkwy",
+    "highway": "hwy", "north": "n", "south": "s", "east": "e", "west": "w",
+}
+
+
+def _normalize_street(text: str) -> str:
+    """Lowercase, drop punctuation, collapse whitespace, abbreviate street words."""
+    words = re.sub(r"[^a-z0-9]+", " ", text.lower()).split()
+    return " ".join(_STREET_WORDS.get(w, w) for w in words)
+
 
 PHASE_1_KINDS = ("call_script", "call_summary", "deal_analysis", "offer")
 
@@ -69,8 +87,10 @@ def check_marketing(text: str, *, address: str, pof_verified: bool) -> list[Chec
         'Missing the disclosure "KushEstates holds equitable interest; property sold as-is."',
     ))
 
-    street = address.split(",")[0].strip()
-    leaked = bool(street) and not pof_verified and street.lower() in text.lower()
+    # The street part (house number and name) is what must stay private. An empty
+    # address leaves nothing to withhold, so the check passes.
+    street = _normalize_street(address.split(",")[0])
+    leaked = bool(street) and not pof_verified and f" {street} " in f" {_normalize_street(text)} "
     checks.append(Check(
         rule="address_withheld", passed=not leaked,
         detail=f'Full address "{street}" before proof of funds is verified' if leaked else "",

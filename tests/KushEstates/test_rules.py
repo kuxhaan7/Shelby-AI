@@ -135,3 +135,68 @@ def test_run_checks_by_kind():
     assert {c.rule for c in analysis_only} == {"above_mao"}
     with pytest.raises(ValueError):
         rules.run_checks("mystery", "x", deal, None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "adults-only",
+        "Family only",
+        "perfect for a christian family",
+        "no Section-8",
+        "no section 8",
+        "adult community",
+        "55+ community",
+        "exclusive white neighborhood",
+        "no-kids",
+    ],
+)
+def test_fair_housing_variants_fail(text):
+    assert not rules.check_fair_housing(text).passed
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Christian Lee is the title officer",
+        "families welcome to tour",
+        "children's park nearby",
+        "a 55-unit building",
+        "Section 8 vouchers are accepted",
+    ],
+)
+def test_fair_housing_neutral_variants_pass(text):
+    assert rules.check_fair_housing(text).passed
+
+
+FULL = "123 Maple Street, Apt 4B, Newark, NJ"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Located at 123 Maple Street.",
+        "123  Maple Street",
+        "123 Maple St",
+        "123 maple st.",
+        "123 MAPLE STREET, Unit 4",
+        "Near 123\nMaple Street today",
+    ],
+)
+def test_address_leaks_are_caught_across_formats(text):
+    checks = rules.check_marketing(f"{text} {DISCLOSURE}", address=FULL, pof_verified=False)
+    assert not by_rule(checks, "address_withheld").passed
+
+
+def test_abbreviated_stored_address_catches_the_spelled_out_street():
+    checks = rules.check_marketing("At 45 North Oak Avenue", address="45 N Oak Ave, Newark, NJ", pof_verified=False)
+    assert not by_rule(checks, "address_withheld").passed
+    checks = rules.check_marketing("At 45 N. Oak Ave.", address="45 North Oak Avenue, Newark", pof_verified=False)
+    assert not by_rule(checks, "address_withheld").passed
+
+
+def test_address_check_ignores_other_streets_and_empty_address():
+    ok = rules.check_marketing("At 1230 Maple Street in Newark", address=FULL, pof_verified=False)
+    assert by_rule(ok, "address_withheld").passed
+    ok = rules.check_marketing("Anything at all", address="", pof_verified=False)
+    assert by_rule(ok, "address_withheld").passed
