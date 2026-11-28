@@ -486,7 +486,7 @@ def test_uploads_must_be_small_non_empty_csvs_with_a_plain_name(client, tmp_path
 
 def test_downloads_come_only_from_the_outbox(client, tmp_path):
     (tmp_path / "outbox").mkdir(exist_ok=True)
-    (tmp_path / "outbox" / "clean.csv").write_text("a\n1\n")
+    (tmp_path / "outbox" / "clean.csv").write_bytes(b"a\n1\n")
     (tmp_path / "memory.json").write_text("{}")
     assert client.get("/files/clean.csv").status_code == 401
     r = client.get("/files/clean.csv", headers=OWNER)
