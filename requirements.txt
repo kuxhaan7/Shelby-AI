@@ -29,6 +29,7 @@ rank-bm25>=0.2.2
 mcp>=1.2,<2   # MCP client and the bundled company server (tested with 1.30.0)
 psycopg[binary]>=3.2   # KushEstates: PostgreSQL 16 driver
 alembic>=1.13          # KushEstates: schema migrations
+sqlalchemy>=2          # KushEstates: ORM/Core (was only transitive)
 
 # LiteLLM gateway. Pinned together with transformers/tokenizers because the newest
 # LiteLLM needs tokenizers>=0.21, while transformers 4.44.2 (the last release that works
