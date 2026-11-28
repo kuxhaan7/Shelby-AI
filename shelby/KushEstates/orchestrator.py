@@ -123,7 +123,9 @@ class Orchestrator:
         try:
             reply, _usage = agent.chat_with_usage([{"role": "user", "content": prompt}])
         except Exception as exc:
-            raise AgentFailed(f"the {definition.name} agent failed: {exc}") from exc
+            # The cause (provider or SDK text) goes to the log only; the message is safe to show.
+            log.exception("the %s agent failed on deal %s", definition.name, deal.id)
+            raise AgentFailed(f"the {definition.name} agent failed; see the server log") from exc
         if not reply.strip() or reply.strip() == MAX_ITERATIONS_REPLY:
             raise AgentFailed(f"the {definition.name} agent returned no usable reply")
 

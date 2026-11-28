@@ -110,3 +110,27 @@ def test_two_threads_recording_at_once_lose_no_entries(db):
     got = ledger.entries(date(2026, 11, 28))
     assert len(got) == 50
     assert len({e.agent for e in got}) == 50
+
+
+def test_out_of_range_stored_settings_fall_back_to_defaults(db):
+    import json
+
+    for bad in ({"flip_rate": 1.5}, {"flip_rate": -0.1}, {"repair_ranges": {"light": [60, 10], "medium": [1, 2], "heavy": [3, 4]}}):
+        with db.begin() as conn:
+            conn.execute(text("DELETE FROM estates_settings"))
+            conn.execute(
+                text("INSERT INTO estates_settings (workspace, data) VALUES ('kushestates', CAST(:d AS jsonb))"),
+                {"d": json.dumps(bad)},
+            )
+        assert SettingsStore(db).get() == EstatesSettings()
+
+
+def test_settings_model_rejects_non_finite_and_bad_bounds():
+    import pytest
+    from pydantic import ValidationError
+
+    for bad in ({"flip_rate": float("nan")}, {"rental_rate": 0}, {"stress_pct": 2}, {"repair_buffer": -1},
+                {"default_assignment_fee": -5}, {"default_assignment_fee": float("inf")},
+                {"agent_models": {"": "m"}}, {"agent_models": {"a": ""}}, {"agent_models": {"a": "x" * 101}}):
+        with pytest.raises(ValidationError):
+            EstatesSettings(**bad)

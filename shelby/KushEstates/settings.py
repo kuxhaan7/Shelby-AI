@@ -1,20 +1,39 @@
 """KushEstates settings: the model and its Postgres-backed store."""
 
-from pydantic import BaseModel, Field, ValidationError
+import math
+from typing import Annotated
+
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import Column, Engine, MetaData, String, Table, select
 from sqlalchemy.dialects.postgresql import JSONB, insert
 
 
+Rate = Annotated[float, Field(gt=0, le=1, allow_inf_nan=False)]
+Fraction = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+Name = Annotated[str, Field(min_length=1, max_length=100)]
+_LEVELS = {"light", "medium", "heavy"}
+
+
 class EstatesSettings(BaseModel):
-    flip_rate: float = 0.70
-    rental_rate: float = 0.80
-    repair_buffer: float = 0.10
-    stress_pct: float = 0.04
-    default_assignment_fee: float | None = None
+    flip_rate: Rate = 0.70
+    rental_rate: Rate = 0.80
+    repair_buffer: Fraction = 0.10
+    stress_pct: Fraction = 0.04
+    default_assignment_fee: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
     repair_ranges: dict[str, tuple[float, float]] = Field(
         default_factory=lambda: {"light": (10, 20), "medium": (25, 35), "heavy": (40, 60)}
     )
-    agent_models: dict[str, str] = Field(default_factory=dict)
+    agent_models: dict[Name, Name] = Field(default_factory=dict)
+
+    @field_validator("repair_ranges")
+    @classmethod
+    def _valid_ranges(cls, v):
+        if set(v) != _LEVELS:
+            raise ValueError("repair_ranges needs exactly light, medium and heavy")
+        for level, (lo, hi) in v.items():
+            if not (math.isfinite(lo) and math.isfinite(hi) and 0 <= lo <= hi):
+                raise ValueError(f"repair_ranges[{level}] must be finite with 0 <= low <= high")
+        return v
 
 
 settings_table = Table(

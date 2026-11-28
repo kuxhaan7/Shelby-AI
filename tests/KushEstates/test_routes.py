@@ -1,5 +1,6 @@
 """The /estates API: owner-only, backed by Postgres, errors mapped to status codes."""
 
+import json
 import re
 
 import pytest
@@ -251,3 +252,44 @@ def test_settings_round_trip(client):
     assert client.put("/estates/settings", json={**current, "surprise": 1}, headers=OWNER).status_code == 422
     assert client.put("/estates/settings", json={**current, "repair_ranges": {"light": [1, 2]}},
                       headers=OWNER).status_code == 422
+
+
+BAD_SETTINGS = [
+    {"flip_rate": -0.1}, {"flip_rate": 1.5}, {"rental_rate": 0}, {"stress_pct": 1.1}, {"repair_buffer": -1},
+    {"default_assignment_fee": -1},
+    {"repair_ranges": {"light": [60, 10], "medium": [25, 35], "heavy": [40, 60]}},
+    {"repair_ranges": {"light": [10, 20], "medium": [25, 35]}},
+    {"agent_models": {"acquisitions": ""}}, {"agent_models": {"acquisitions": "x" * 101}},
+    {"agent_models": {"": "m"}},
+]
+
+
+@pytest.mark.parametrize("change", BAD_SETTINGS)
+def test_settings_put_rejects_out_of_range_values_and_keeps_the_stored_ones(client, change):
+    before = client.get("/estates/settings", headers=OWNER).json()
+    assert client.put("/estates/settings", json={**before, **change}, headers=OWNER).status_code == 422
+    assert client.get("/estates/settings", headers=OWNER).json() == before
+
+
+def test_settings_put_rejects_nan(client):
+    before = client.get("/estates/settings", headers=OWNER).json()
+    body = json.dumps({**before, "flip_rate": float("nan")})
+    r = client.put("/estates/settings", content=body, headers={**OWNER, "Content-Type": "application/json"})
+    assert r.status_code == 422
+    assert client.get("/estates/settings", headers=OWNER).json() == before
+
+
+def test_infinite_money_is_422(client):
+    body = '{"address": "1 A St", "numbers": {"arv": Infinity}}'
+    r = client.post("/estates/deals", content=body, headers={**OWNER, "Content-Type": "application/json"})
+    assert r.status_code == 422
+
+
+def test_a_provider_error_is_not_echoed_but_is_logged(client, fake_model, caplog):
+    deal = _new_deal(client)
+    fake_model.script += [RuntimeError("sk-ant-SECRET123 provider said: 401")]
+    with caplog.at_level("ERROR"):
+        r = client.post(f"/estates/deals/{deal['id']}/run", json={"kind": "call_script"}, headers=OWNER)
+    assert r.status_code == 502
+    assert "SECRET123" not in r.text
+    assert "SECRET123" in caplog.text

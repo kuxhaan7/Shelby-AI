@@ -13,6 +13,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -44,6 +45,10 @@ def _map_error(exc: Exception) -> JSONResponse | None:
         return _error(409, str(exc), checks=[c.model_dump(mode="json") for c in exc.checks])
     if isinstance(exc, (AlreadyDecided, StaleApproval)):
         return _error(409, str(exc))
+    if isinstance(exc, RequestValidationError):
+        # Without the offending input: FastAPI echoes it, and NaN or Infinity cannot be sent as JSON.
+        errors = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+        return _error(422, "Invalid request.", errors=errors)
     if isinstance(exc, ValidationError):
         return _error(422, "Invalid data.", errors=json.loads(exc.json(include_url=False)))
     if isinstance(exc, AnalysisError):  # a ValueError, so it must come before the 400 below
@@ -96,8 +101,8 @@ class Body(BaseModel):
 
 
 # Strict: a JSON number only. "$320,000" and "320000" are refused, never coerced.
-Money = Annotated[float, Field(strict=True, ge=0)]
-Positive = Annotated[float, Field(strict=True, gt=0)]
+Money = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
+Positive = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 
 
 class CompIn(Body):
@@ -185,13 +190,6 @@ class DecisionBody(Body):
 
 class SettingsBody(EstatesSettings):
     model_config = ConfigDict(extra="forbid")
-
-    @field_validator("repair_ranges")
-    @classmethod
-    def _all_levels(cls, v):
-        if set(v) != {"light", "medium", "heavy"}:
-            raise ValueError("repair_ranges needs exactly light, medium and heavy")
-        return v
 
 
 def _fields(body: DealFields) -> dict:
