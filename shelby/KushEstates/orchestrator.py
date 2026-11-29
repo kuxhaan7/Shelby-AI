@@ -21,14 +21,14 @@ from typing import Callable, Literal
 
 from shelby import guardrails
 from shelby.KushEstates.agents import AgentDefinition, AgentRegistry
-from shelby.KushEstates.analysis import Analysis, analyze, render
+from shelby.KushEstates.analysis import Analysis, AnalysisError, analyze, render
 from shelby.KushEstates.approvals import ApprovalStore
 from shelby.KushEstates.deals import DealStore
 from shelby.KushEstates.ledger import Ledger, LedgerEntry
 from shelby.KushEstates.models import Approval, Check, Deal, Stage
 from shelby.KushEstates.pipeline import KIND_RULES, TASK_ON_ENTRY
 from shelby.KushEstates.repo import VersionConflict
-from shelby.KushEstates.rules import run_checks
+from shelby.KushEstates.rules import PRICE_RULES, price_checks, run_checks
 from shelby.KushEstates.settings import SettingsStore
 from shelby.KushEstates.tasks import TaskStore
 
@@ -170,12 +170,17 @@ class Orchestrator:
                 f"the deal moved to {deal.stage.value} after this {approval.kind} was drafted"
             )
         changes: dict = {"status": "approved", **stamp}
-        checks = approval.checks
+        checks, body = approval.checks, approval.draft
         if decision == "edit":
             if not (edited_body or "").strip():
                 raise ValueError("an edit needs the edited body")
-            checks = _recheck(approval, edited_body, deal)
+            checks, body = _recheck(approval, edited_body, deal), edited_body
             changes.update(status="edited", edited_body=edited_body, checks=checks)
+        if approval.kind in _ANALYSIS_KINDS:
+            # The numbers may have changed since the draft: price limits are judged on them now.
+            checks = [c for c in checks if c.rule not in PRICE_RULES]
+            checks += self._price_checks(approval.kind, body, deal)
+            changes["checks"] = checks
         failed = [c for c in checks if not c.passed]
         reason = (override_reason or "").strip()
         if failed and not reason:
@@ -203,6 +208,14 @@ class Orchestrator:
             raise
         self._create_entry_task(approval.target_stage, deal.id)
         return decided
+
+    def _price_checks(self, kind: str, body: str, deal: Deal) -> list[Check]:
+        try:
+            analysis = analyze(deal.numbers, self.settings.get())
+        except AnalysisError as exc:
+            return [Check(rule="analysis_unavailable", passed=False,
+                          detail=f"The deal's current numbers cannot be analyzed: {exc}")]
+        return price_checks(kind, body, analysis)
 
     def _claim(self, approval: Approval, changes: dict) -> Approval:
         try:
@@ -235,8 +248,8 @@ class Orchestrator:
 
 
 def _recheck(approval: Approval, body: str, deal: Deal) -> list[Check]:
-    """House rules on the edited text. Price-limit checks depend on the numbers, not the text,
-    so the ones computed when the draft was made are kept."""
+    """House rules on the edited text. Checks with no text rule are carried over; decide()
+    then replaces the price-limit ones with checks on the deal's current numbers."""
     fresh = run_checks(approval.kind, body, deal, None)
     rules = {c.rule for c in fresh}
     return fresh + [c for c in approval.checks if c.rule not in rules]

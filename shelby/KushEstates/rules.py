@@ -120,6 +120,43 @@ def check_deal_flags(analysis: Analysis) -> list[Check]:
     return checks or [Check(rule="above_mao", passed=True)]
 
 
+# "$190,000", "$ 190000.50", "$190k", "$1.2M"
+DOLLAR_PATTERN = re.compile(r"\$\s*(\d[\d,]*(?:\.\d+)?)\s*([km])?\b", re.I)
+_SCALE = {"": 1, "k": 1_000, "m": 1_000_000}
+
+# Rules that depend on the deal's numbers (and the offer text against them). They are
+# recomputed when the owner decides, so edits to the numbers after drafting are caught.
+PRICE_RULES = frozenset({"above_mao", "above_seller_ceiling", "offer_price_above_ceiling", "analysis_unavailable"})
+
+
+def _dollar_amounts(text: str) -> list[tuple[str, float]]:
+    found = []
+    for m in DOLLAR_PATTERN.finditer(text):
+        digits = m.group(1).replace(",", "").rstrip(".")
+        if not digits:
+            continue
+        found.append((m.group(0).strip(), float(digits) * _SCALE[(m.group(2) or "").lower()]))
+    return found
+
+
+def check_offer_price(text: str, analysis: Analysis) -> Check:
+    """Every dollar amount in an offer must be at or below the seller ceiling. Quoting a comp
+    or the ARV fails too, on purpose: the owner overrides it with a reason."""
+    ceiling = analysis.max_seller_price
+    above = [raw for raw, amount in _dollar_amounts(text) if amount > ceiling + 0.5]
+    if not above:
+        return Check(rule="offer_price_above_ceiling", passed=True)
+    return Check(rule="offer_price_above_ceiling", passed=False,
+                 detail=f"The offer names {', '.join(above)}, above the seller ceiling ${ceiling:,.0f}")
+
+
+def price_checks(kind: str, draft: str, analysis: Analysis) -> list[Check]:
+    checks = check_deal_flags(analysis)
+    if kind == "offer":
+        checks.append(check_offer_price(draft, analysis))
+    return checks
+
+
 def run_checks(kind: str, draft: str, deal: Deal, analysis: Analysis | None) -> list[Check]:
     if kind not in PHASE_1_KINDS:
         raise ValueError(f"No house-rule checks defined for kind {kind!r}")
@@ -127,5 +164,5 @@ def run_checks(kind: str, draft: str, deal: Deal, analysis: Analysis | None) -> 
     if kind in ("call_script", "call_summary", "offer"):
         checks += [check_no_ownership_claims(draft), check_fair_housing(draft)]
     if kind in ("offer", "deal_analysis") and analysis is not None:
-        checks += check_deal_flags(analysis)
+        checks += price_checks(kind, draft, analysis)
     return checks

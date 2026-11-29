@@ -422,3 +422,84 @@ def test_the_agent_model_comes_from_settings_when_set(estates, fake_model):
     _say(fake_model, "Opening.")
     estates.orchestrator.run_stage(deal.id, "call_script")
     assert fake_model.last.calls[0]["model"] == "claude-custom-1"
+
+
+# --- price-limit checks are re-run on the deal's current numbers at decision time ---
+
+def _set_numbers(estates, deal_id, **changes):
+    deal = estates.deals.get(deal_id)
+    numbers = deal.numbers.model_copy(update=changes)
+    return estates.deals.update(deal.model_copy(update={"numbers": numbers}), deal.version)
+
+
+def _offer_deal(estates):
+    deal = _analysis_deal(estates)
+    deal = estates.deals.update(deal.model_copy(update={"stage": Stage.OFFER}), deal.version)
+    return _set_numbers(estates, deal.id, buyer_price=150000, assignment_fee=10000)
+
+
+def test_fixing_the_numbers_after_drafting_clears_a_stale_above_mao_check(estates, fake_model):
+    deal = _analysis_deal(estates)
+    _say(fake_model, "Analysis.")
+    approval = estates.orchestrator.run_stage(deal.id, "deal_analysis")
+    assert any(c.rule == "above_mao" and not c.passed for c in approval.checks)
+    _set_numbers(estates, deal.id, buyer_price=150000)
+    decided = estates.orchestrator.decide(approval.id, "approve")
+    assert decided.status == "approved"
+    assert all(c.passed for c in decided.checks)
+    assert estates.deals.get(deal.id).stage is Stage.OFFER
+
+
+def test_raising_the_buyer_price_after_drafting_fails_the_approval(estates, fake_model):
+    deal = _analysis_deal(estates)
+    _set_numbers(estates, deal.id, buyer_price=150000)
+    _say(fake_model, "Analysis.")
+    approval = estates.orchestrator.run_stage(deal.id, "deal_analysis")
+    assert all(c.passed for c in approval.checks)
+    _set_numbers(estates, deal.id, buyer_price=250000)
+    with pytest.raises(ChecksFailed) as err:
+        estates.orchestrator.decide(approval.id, "approve")
+    assert [c.rule for c in err.value.checks] == ["above_mao"]
+    with pytest.raises(ChecksFailed):
+        estates.orchestrator.decide(approval.id, "edit", edited_body="Edited analysis.")
+    assert estates.approvals.get(approval.id).status == "pending"
+
+
+def test_numbers_that_no_longer_analyze_need_an_override(estates, fake_model):
+    deal = _analysis_deal(estates)
+    _say(fake_model, "Analysis.")
+    approval = estates.orchestrator.run_stage(deal.id, "deal_analysis")
+    _set_numbers(estates, deal.id, comps=[], buyer_price=150000)
+    with pytest.raises(ChecksFailed) as err:
+        estates.orchestrator.decide(approval.id, "approve")
+    [failed] = err.value.checks
+    assert failed.rule == "analysis_unavailable" and "comps" in failed.detail
+    decided = estates.orchestrator.decide(approval.id, "approve", override_reason="comps pending")
+    assert decided.override_reason == "comps pending"
+    assert [c.rule for c in decided.checks if not c.passed] == ["analysis_unavailable"]
+
+
+def test_an_offer_naming_a_price_above_the_seller_ceiling_fails(estates, fake_model):
+    deal = _offer_deal(estates)  # seller ceiling $183,400
+    _say(fake_model, "We can offer $190,000 cash, closing in 21 days.")
+    approval = estates.orchestrator.run_stage(deal.id, "offer")
+    [failed] = [c for c in approval.checks if not c.passed]
+    assert failed.rule == "offer_price_above_ceiling" and "$190,000" in failed.detail
+    with pytest.raises(ChecksFailed):
+        estates.orchestrator.decide(approval.id, "approve")
+    decided = estates.orchestrator.decide(
+        approval.id, "edit", edited_body="We can offer $180,000 cash, closing in 21 days."
+    )
+    assert decided.status == "edited" and all(c.passed for c in decided.checks)
+    assert estates.deals.get(deal.id).stage is Stage.CONTRACT
+
+
+def test_raising_the_fee_after_drafting_rechecks_the_offer_text(estates, fake_model):
+    deal = _offer_deal(estates)
+    _say(fake_model, "We can offer $180,000 cash.")
+    approval = estates.orchestrator.run_stage(deal.id, "offer")
+    assert all(c.passed for c in approval.checks)
+    _set_numbers(estates, deal.id, assignment_fee=20000)  # ceiling drops to $173,400
+    with pytest.raises(ChecksFailed) as err:
+        estates.orchestrator.decide(approval.id, "approve")
+    assert [c.rule for c in err.value.checks] == ["offer_price_above_ceiling"]

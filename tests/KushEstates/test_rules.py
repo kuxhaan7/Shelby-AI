@@ -128,7 +128,9 @@ def test_run_checks_by_kind():
         names = {c.rule for c in rules.run_checks(kind, "hello", deal, None)}
         assert names == {"no_ownership_claim", "fair_housing"}
     offer = rules.run_checks("offer", "we own this, hello", deal, a)
-    assert {c.rule for c in offer} == {"no_ownership_claim", "fair_housing", "above_mao"}
+    assert {c.rule for c in offer} == {
+        "no_ownership_claim", "fair_housing", "above_mao", "offer_price_above_ceiling",
+    }
     assert not by_rule(offer, "no_ownership_claim").passed
     assert not by_rule(offer, "above_mao").passed
     analysis_only = rules.run_checks("deal_analysis", "table", deal, a)
@@ -200,3 +202,25 @@ def test_address_check_ignores_other_streets_and_empty_address():
     assert by_rule(ok, "address_withheld").passed
     ok = rules.check_marketing("Anything at all", address="", pof_verified=False)
     assert by_rule(ok, "address_withheld").passed
+
+
+def test_an_offer_amount_above_the_seller_ceiling_fails_naming_the_amount():
+    a = make_analysis(assignment_fee=10000)  # seller ceiling $189,000
+    check = rules.check_offer_price("We offer $195,000 cash, or $180k if you need a fast close.", a)
+    assert check.rule == "offer_price_above_ceiling" and not check.passed
+    assert "$195,000" in check.detail and "$189,000" in check.detail
+    assert "180" not in check.detail
+
+
+@pytest.mark.parametrize("text", [
+    "We offer $185,000 cash.", "Our offer is $180k.", "No figures here.", "Earnest money $1,000.",
+])
+def test_offer_amounts_at_or_below_the_ceiling_pass(text):
+    a = make_analysis(assignment_fee=10000)
+    assert rules.check_offer_price(text, a).passed
+
+
+@pytest.mark.parametrize("text", ["Comps sold for $1.2M.", "Comps sold around $320k.", "$ 250,000.50"])
+def test_offer_amount_formats_are_parsed(text):
+    a = make_analysis(assignment_fee=10000)
+    assert not rules.check_offer_price(text, a).passed
