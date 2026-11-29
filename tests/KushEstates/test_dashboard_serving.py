@@ -60,11 +60,18 @@ def test_site_verification_still_applies_to_the_public_path(client, dist, monkey
     assert 'content="abc123"' in client.get("/").text
 
 
-def test_built_assets_are_served_but_nothing_else_from_the_build_or_source(client, dist):
-    assert client.get("/dashboard-assets/assets/app.js").text == "console.log(1)"
-    assert client.get("/dashboard-assets/secret.txt").status_code == 404
-    assert client.get("/dashboard-assets/assets/../secret.txt").status_code == 404
-    assert client.get("/dashboard-assets/src/main.tsx").status_code == 404
+def test_built_assets_are_served_to_the_owner_but_nothing_else_from_the_build_or_source(client, dist):
+    assert client.get("/dashboard-assets/assets/app.js", headers=OWNER).text == "console.log(1)"
+    assert client.get("/dashboard-assets/secret.txt", headers=OWNER).status_code == 404
+    assert client.get("/dashboard-assets/assets/../secret.txt", headers=OWNER).status_code == 404
+    assert client.get("/dashboard-assets/assets/%2e%2e/secret.txt", headers=OWNER).status_code == 404
+    assert client.get("/dashboard-assets/src/main.tsx", headers=OWNER).status_code == 404
+
+
+def test_built_assets_need_the_owner(client, dist):
+    for kwargs in ({}, {"cookies": _viewer_cookie()}):
+        r = client.get("/dashboard-assets/assets/app.js", **kwargs)
+        assert r.status_code in (401, 403) and "console.log" not in r.text
 
 
 def test_every_asset_url_in_a_real_build_resolves(client):
@@ -77,4 +84,4 @@ def test_every_asset_url_in_a_real_build_resolves(client):
     urls = re.findall(r'(?:src|href)="(/dashboard-assets/[^"]+)"', built.read_text(encoding="utf-8"))
     assert urls
     for url in urls:
-        assert client.get(url).status_code == 200, url
+        assert client.get(url, headers=OWNER).status_code == 200, url

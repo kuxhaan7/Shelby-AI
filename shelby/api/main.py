@@ -95,18 +95,20 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
-class _DashboardAssets(StaticFiles):
-    """Serves only DASHBOARD_DIR/assets (the built files), looked up per request so a build
-    that appears after startup, or a test's patched DASHBOARD_DIR, is picked up."""
+@app.get(
+    "/dashboard-assets/assets/{path:path}", include_in_schema=False,
+    dependencies=[Depends(require(Permission.MANAGE_ESTATES))],
+)
+def dashboard_asset(path: str):
+    """The built dashboard's JS and CSS, for the owner only (Vite's base is /dashboard-assets/).
+    Looked up per request so a build that appears after startup is picked up."""
+    root = (DASHBOARD_DIR / "assets").resolve()
+    target = (root / path).resolve()
+    if not target.is_file() or root not in target.parents:
+        raise HTTPException(404, "Not found.")
+    return FileResponse(target)
 
-    def lookup_path(self, path: str):
-        self.all_directories = [DASHBOARD_DIR / "assets"]
-        return super().lookup_path(path)
 
-
-# Vite's base is /dashboard-assets/, so the built index.html asks for /dashboard-assets/assets/*.
-# These are the public JS/CSS bundles and hold no secrets; the page itself is owner-only.
-app.mount("/dashboard-assets/assets", _DashboardAssets(directory=STATIC_DIR, check_dir=False), name="dashboard-assets")
 app.include_router(auth_router)
 app.include_router(estates_router)
 
