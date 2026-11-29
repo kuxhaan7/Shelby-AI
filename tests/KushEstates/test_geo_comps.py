@@ -121,3 +121,16 @@ def test_suggest_refusal_raises_without_leaking_the_key():
     with pytest.raises(GeocodeError, match="HTTP 403") as err:
         _google({"error": {"message": "API has not been used"}}, status=403).suggest("oak")
     assert "SECRET-KEY" not in str(err.value)
+
+
+def test_a_byte_order_mark_in_the_key_is_ignored(monkeypatch):
+    monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "﻿AIzaKEY\r\n")
+    assert GoogleGeocoder.from_env()._key == "AIzaKEY"
+
+
+def test_an_unencodable_key_names_the_failure_without_leaking_it():
+    ok = httpx.MockTransport(lambda request: httpx.Response(200, json={}))
+    geocoder = GoogleGeocoder("éKEY", httpx.Client(transport=ok))
+    with pytest.raises(GeocodeError, match="UnicodeEncodeError") as err:
+        geocoder.suggest("x")
+    assert "KEY" not in str(err.value)

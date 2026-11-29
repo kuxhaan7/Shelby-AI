@@ -49,7 +49,8 @@ class GoogleGeocoder:
 
     @classmethod
     def from_env(cls) -> "GoogleGeocoder | None":
-        key = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
+        # A byte-order mark in a secret (PowerShell adds one when piping text) breaks the header.
+        key = os.getenv("GOOGLE_MAPS_API_KEY", "").replace("﻿", "").strip()
         # Terraform fills every unset Secret Manager slot with REPLACE_ME; that means "not set".
         return cls(key) if key and key != "REPLACE_ME" else None
 
@@ -65,8 +66,9 @@ class GoogleGeocoder:
                 },
             )
             body = response.json()
-        except (httpx.HTTPError, ValueError):
-            raise GeocodeError("Address suggestions failed (network)") from None
+        except (httpx.HTTPError, ValueError, UnicodeError) as exc:
+            # Name the failure, never the request: it carries the key.
+            raise GeocodeError(f"Address suggestions failed ({type(exc).__name__})") from None
         if response.status_code != 200:
             message = (body.get("error") or {}).get("message", "") if isinstance(body, dict) else ""
             raise GeocodeError(f"Address suggestions refused: HTTP {response.status_code} {message}".strip())
@@ -80,7 +82,7 @@ class GoogleGeocoder:
             )
             response.raise_for_status()
             body = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx.HTTPError, ValueError, UnicodeError) as exc:
             # Never include the request URL: it carries the key.
             raise GeocodeError(f"Geocoding request failed ({type(exc).__name__})") from None
         status = body.get("status")
