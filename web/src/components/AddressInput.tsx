@@ -69,7 +69,7 @@ export default function AddressInput({ value, onChange }: { value: string; onCha
         }}
       />
       {options.length > 0 && (
-        <ul role="listbox" className="absolute z-10 mt-1 w-full rounded border border-line bg-surface shadow">
+        <ul role="listbox" className="absolute z-10 mt-1 w-full rounded-2xl border border-line bg-surface shadow">
           {options.map((o, i) => (
             <li
               key={o}

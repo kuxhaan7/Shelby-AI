@@ -40,7 +40,7 @@ export default function ValidatePanel({ dealId }: { dealId: string }) {
           )}
           <Problems checks={r.summary} />
           {r.comps.map((c) => (
-            <div key={c.address} className="rounded border border-line p-2">
+            <div key={c.address} className="rounded-xl border border-line bg-bg p-2">
               <div className="text-sm font-medium">
                 {c.address}
                 {c.distance_mi !== null && <span className="text-muted"> ({c.distance_mi.toFixed(2)} mi away)</span>}

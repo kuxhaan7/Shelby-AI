@@ -16,9 +16,17 @@ export const NAV = [
 
 export default function Shell({ email }: { email: string | null }) {
   return (
-    <div className="flex min-h-screen flex-col bg-bg text-fg md:flex-row">
-      <aside className="shrink-0 border-b border-line bg-surface p-3 md:w-56 md:border-r md:border-b-0 md:p-4">
-        <div className="mb-2 text-lg font-bold md:mb-4">KushEstates</div>
+    <div className="flex min-h-screen flex-col gap-4 p-3 text-fg md:flex-row md:p-5">
+      <aside className="bg-surface shrink-0 rounded-2xl border border-line p-3 md:sticky md:top-5 md:h-[calc(100vh-2.5rem)] md:w-60 md:p-4">
+        <div className="mb-3 flex items-center gap-2.5 md:mb-5">
+          <span
+            aria-hidden="true"
+            className="bg-accent flex h-9 w-9 items-center justify-center rounded-xl text-base font-bold text-accent-fg"
+          >
+            K
+          </span>
+          <span className="text-lg font-bold tracking-tight">KushEstates</span>
+        </div>
         <nav aria-label="Main" className="flex gap-1 overflow-x-auto md:flex-col">
           {NAV.map((item) => (
             <NavLink
@@ -26,7 +34,9 @@ export default function Shell({ email }: { email: string | null }) {
               to={item.to}
               end={item.to === "/"}
               className={({ isActive }) =>
-                `rounded px-3 py-2 text-sm whitespace-nowrap ${isActive ? "bg-accent text-accent-fg" : "text-fg hover:bg-line"}`
+                `rounded-xl px-3.5 py-2 text-sm font-medium whitespace-nowrap transition ${
+                  isActive ? "bg-accent text-accent-fg" : "text-fg hover:bg-white/70"
+                }`
               }
             >
               {item.label}
@@ -35,7 +45,7 @@ export default function Shell({ email }: { email: string | null }) {
         </nav>
         {email && <div className="mt-4 hidden truncate text-xs text-muted md:block">{email}</div>}
       </aside>
-      <main className="min-w-0 flex-1 p-4 md:p-8">
+      <main className="min-w-0 flex-1 px-1 py-2 md:px-4 md:py-3">
         <Outlet />
       </main>
       <AskShelby />

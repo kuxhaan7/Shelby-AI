@@ -26,7 +26,7 @@ export default function CompsEditor({
       <legend className="mb-1 text-sm font-semibold">Comps</legend>
       {rows.length === 0 && <p className="text-sm text-muted">No comps yet. Analysis needs at least three.</p>}
       {rows.map((row, i) => (
-        <div key={i} className="grid grid-cols-2 gap-2 rounded border border-line p-2 md:grid-cols-6">
+        <div key={i} className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-bg p-2 md:grid-cols-6">
           {COLUMNS.map(([key, label, type]) => (
             <div key={key} className={key === "address" ? "col-span-2" : ""}>
               <Field label={`Comp ${i + 1} ${label}`} error={errors[`comps.${i}.${key}`]}>

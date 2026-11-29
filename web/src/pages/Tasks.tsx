@@ -10,7 +10,7 @@ function Row({ task }: { task: Task }) {
   const refresh = useRefreshAll();
   const done = task.status === "done";
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded border border-line bg-surface p-3">
+    <li className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-3">
       <div className="min-w-0 flex-1">
         <div className={done ? "text-muted line-through" : ""}>{task.title}</div>
         <div className="text-xs text-muted">

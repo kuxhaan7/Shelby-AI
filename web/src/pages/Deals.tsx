@@ -45,7 +45,7 @@ export default function Deals() {
                 <section
                   key={stage}
                   aria-label={stageLabel(stage)}
-                  className="w-64 shrink-0 rounded border border-line bg-surface p-2"
+                  className="w-64 shrink-0 rounded-2xl border border-line bg-surface p-2"
                 >
                   <h2 className="mb-2 px-1 text-sm font-semibold">{stageLabel(stage)}</h2>
                   <div className="space-y-2">

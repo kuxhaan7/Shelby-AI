@@ -13,7 +13,7 @@ export default function Agents() {
       {agents.data?.length === 0 && <Empty>No agents are defined.</Empty>}
       <div className="grid gap-3 md:grid-cols-2">
         {agents.data?.map((a) => (
-          <article key={a.name} className="rounded border border-line bg-surface p-4">
+          <article key={a.name} className="rounded-2xl border border-line bg-surface p-4">
             <h2 className="font-semibold">{a.name}</h2>
             <dl className="mt-2 space-y-2 text-sm">
               <div>
@@ -28,7 +28,7 @@ export default function Agents() {
                 <dt className="text-xs text-muted">Tools</dt>
                 <dd className="flex flex-wrap gap-1">
                   {a.allowed_tools.map((t) => (
-                    <code key={t} className="rounded bg-line px-1.5 py-0.5 text-xs">
+                    <code key={t} className="rounded-md bg-line px-1.5 py-0.5 text-xs">
                       {t}
                     </code>
                   ))}

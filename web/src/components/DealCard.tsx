@@ -5,7 +5,7 @@ import type { Deal, Task } from "../types";
 export default function DealCard({ deal, nextTask }: { deal: Deal; nextTask?: Task }) {
   const fee = deal.numbers.assignment_fee;
   return (
-    <article className="rounded border border-line bg-bg p-3 text-sm shadow-sm">
+    <article className="rounded-xl border border-line bg-surface p-3 text-sm transition hover:-translate-y-0.5">
       <Link className="font-medium underline-offset-2 hover:underline" to={`/deals/${deal.id}`}>
         {deal.address}
       </Link>

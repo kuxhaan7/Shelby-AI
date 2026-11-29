@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-export const inputCls = "w-full rounded border border-line bg-bg px-2 py-1.5 text-sm text-fg";
+export const inputCls = "w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted";
 export const btnCls =
-  "rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-fg disabled:cursor-not-allowed disabled:opacity-40";
-export const ghostBtnCls = "rounded border border-line px-3 py-1.5 text-sm text-fg hover:bg-line disabled:opacity-40";
+  "rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-fg transition disabled:cursor-not-allowed disabled:opacity-40";
+export const ghostBtnCls = "rounded-lg border border-line bg-bg px-4 py-2 text-sm font-medium text-fg transition hover:bg-white disabled:opacity-40";
 
 export function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
   return (
@@ -24,14 +24,14 @@ export function Field({ label, error, children }: { label: string; error?: strin
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
       {children}
     </div>
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded border border-dashed border-line p-4 text-sm text-muted">{children}</p>;
+  return <p className="rounded-2xl border border-dashed border-line p-4 text-sm text-muted">{children}</p>;
 }
 
 export function Loading() {

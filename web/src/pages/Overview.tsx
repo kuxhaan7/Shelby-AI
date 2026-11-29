@@ -5,7 +5,7 @@ import { formatCents } from "../lib/money";
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div role="group" aria-label={label} className="rounded border border-line bg-surface p-4">
+    <div role="group" aria-label={label} className="rounded-2xl border border-line bg-surface p-4">
       <div className="text-xs text-muted">{label}</div>
       <div className="mt-1 text-2xl font-semibold">{value}</div>
     </div>

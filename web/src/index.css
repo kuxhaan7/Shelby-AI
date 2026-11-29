@@ -1,31 +1,24 @@
 @import "tailwindcss";
 
-/* Same palette as the public chat (shelby/api/static/index.html): warm neutrals, terracotta accent. */
+/*
+ * KushEstates look: light glassmorphism. A soft blue / violet / mint backdrop shows through
+ * frosted white panels. Every panel in the app uses `bg-surface`, so the glass lives in the
+ * tokens and in the .bg-surface rule below rather than in each component.
+ */
 :root {
-  --bg: #ffffff;
-  --fg: #1a1a18;
-  --muted: #6f6d65;
-  --line: #ececE8;
-  --surface: #faf9f7;
-  --accent: #c15f3c;
+  --bg: rgba(255, 255, 255, 0.72); /* form fields sit on glass */
+  --fg: #0f172a;
+  --muted: #526078;
+  --line: rgba(99, 118, 160, 0.2);
+  --surface: rgba(255, 255, 255, 0.55);
+  --accent: #2563eb;
+  --accent-2: #6d5ef0;
   --accent-fg: #ffffff;
-  --danger: #b23b3b;
-  --ok: #3f8f5f;
+  --danger: #d1344a;
+  --ok: #0f9d6e;
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 8px 32px rgba(37, 66, 130, 0.12), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
   color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141312;
-    --fg: #ecebe6;
-    --muted: #928f86;
-    --line: #2b2a26;
-    --surface: #1d1c19;
-    --accent: #d3775a;
-    --accent-fg: #141312;
-    --danger: #e08585;
-    --ok: #6fbf8f;
-    color-scheme: dark;
-  }
 }
 
 @theme inline {
@@ -38,9 +31,59 @@
   --color-accent-fg: var(--accent-fg);
   --color-danger: var(--danger);
   --color-ok: var(--ok);
+  --font-sans: Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 body {
-  background: var(--bg);
+  min-height: 100vh;
   color: var(--fg);
+  font-family: var(--font-sans);
+  background-color: #eef3ff;
+  background-image:
+    radial-gradient(60rem 40rem at 8% -5%, rgba(96, 165, 250, 0.55), transparent 60%),
+    radial-gradient(50rem 38rem at 100% 5%, rgba(167, 139, 250, 0.45), transparent 60%),
+    radial-gradient(56rem 40rem at 70% 105%, rgba(52, 211, 153, 0.4), transparent 60%),
+    radial-gradient(40rem 30rem at 0% 100%, rgba(125, 211, 252, 0.45), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* The frosted panel. */
+.bg-surface {
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border-color: var(--glass-edge) !important;
+  box-shadow: var(--glass-shadow);
+}
+
+/* Primary actions: a blue to indigo gradient. */
+.bg-accent {
+  background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: 0 4px 14px rgba(59, 91, 219, 0.35);
+}
+button.bg-accent:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+
+input,
+select,
+textarea {
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Quiet, light scrollbars for the board and long lists. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(99, 118, 160, 0.35) transparent;
 }

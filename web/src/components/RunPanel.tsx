@@ -80,7 +80,7 @@ export default function RunPanel({ deal }: { deal: Deal }) {
         </p>
       )}
       {analysis.data && (
-        <pre className="overflow-x-auto rounded border border-line bg-surface p-3 text-xs">{analysis.data.render}</pre>
+        <pre className="overflow-x-auto rounded-2xl border border-line bg-surface p-3 text-xs">{analysis.data.render}</pre>
       )}
     </section>
   );

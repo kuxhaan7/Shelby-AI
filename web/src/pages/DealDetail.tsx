@@ -25,7 +25,7 @@ export default function DealDetail() {
         Back to deals
       </Link>
       <PageHeader title={d.address}>
-        <span className="rounded bg-line px-2 py-1 text-sm">{stageLabel(d.stage)}</span>
+        <span className="rounded-full bg-accent px-3 py-1 text-sm font-medium text-accent-fg">{stageLabel(d.stage)}</span>
       </PageHeader>
       <div className="grid gap-8 xl:grid-cols-[2fr_1fr]">
         {/* The key re-seeds the form from the server whenever the deal's version changes (after Reload or a save). */}
@@ -37,7 +37,7 @@ export default function DealDetail() {
           onSaved={() => setSaved(true)}
           onDirty={() => setSaved(false)}
         />
-        <div className="space-y-8">
+        <div className="bg-surface h-fit space-y-8 rounded-2xl border border-line p-5">
           <RunPanel deal={d} />
           <ValidatePanel dealId={d.id} />
           <MovePanel key={d.version} deal={d} onReload={reload} />

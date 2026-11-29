@@ -33,12 +33,12 @@ export default function ApprovalCard({
     <article
       ref={ref}
       aria-current={highlighted ? "true" : undefined}
-      className={`rounded border bg-surface p-4 ${highlighted ? "border-accent ring-2 ring-accent" : "border-line"}`}
+      className={`rounded-2xl border bg-surface p-4 ${highlighted ? "border-accent ring-2 ring-accent" : "border-line"}`}
     >
       <header className="flex flex-wrap items-center gap-2 text-sm">
         <strong>{approval.kind.replace(/_/g, " ")}</strong>
         <span className="text-muted">by {approval.agent}</span>
-        <span className="rounded bg-line px-2 py-0.5 text-xs">{approval.status}</span>
+        <span className="rounded-full bg-line px-2.5 py-0.5 text-xs font-medium">{approval.status}</span>
         <span className="text-xs text-muted">
           {stageLabel(approval.from_stage)}
           {approval.target_stage && ` to ${stageLabel(approval.target_stage)}`}

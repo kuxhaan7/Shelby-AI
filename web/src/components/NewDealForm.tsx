@@ -11,7 +11,7 @@ export default function NewDealForm({ onDone }: { onDone: () => void }) {
   const refresh = useRefreshAll();
   return (
     <form
-      className="mb-4 flex flex-wrap items-end gap-2 rounded border border-line bg-surface p-3"
+      className="mb-4 flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-surface p-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (!address.trim()) return setMissing(true);

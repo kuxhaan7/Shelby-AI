@@ -36,7 +36,7 @@ export default function DealForm({
 
   return (
     <form
-      className="space-y-6"
+      className="bg-surface space-y-6 rounded-2xl border border-line p-5"
       noValidate
       onChange={onDirty}
       onSubmit={(e) => {

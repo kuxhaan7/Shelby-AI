@@ -23,7 +23,7 @@ export default function AskShelby() {
         <aside
           role="dialog"
           aria-label="Ask Shelby"
-          className="fixed right-0 bottom-16 z-10 flex max-h-[70vh] w-full flex-col gap-3 overflow-y-auto border border-line bg-surface p-4 shadow-xl sm:right-4 sm:w-96 sm:rounded"
+          className="fixed right-0 bottom-16 z-10 flex max-h-[70vh] w-full flex-col gap-3 overflow-y-auto border border-line bg-surface p-4 shadow-xl sm:right-4 sm:w-96 sm:rounded-2xl"
         >
           <form
             className="flex flex-col gap-2"

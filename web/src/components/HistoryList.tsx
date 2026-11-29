@@ -15,7 +15,7 @@ export default function HistoryList({ events }: { events: HistoryEvent[] }) {
       ) : (
         <ol className="space-y-2">
           {[...events].reverse().map((e, i) => (
-            <li key={i} className="rounded border border-line bg-surface p-2 text-sm">
+            <li key={i} className="rounded-2xl border border-line bg-surface p-2 text-sm">
               <div className="flex flex-wrap gap-2">
                 <strong>{e.kind.replace(/_/g, " ")}</strong>
                 <span className="text-muted">
