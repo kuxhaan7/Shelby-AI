@@ -134,3 +134,16 @@ def test_settings_model_rejects_non_finite_and_bad_bounds():
                 {"agent_models": {"": "m"}}, {"agent_models": {"a": ""}}, {"agent_models": {"a": "x" * 101}}):
         with pytest.raises(ValidationError):
             EstatesSettings(**bad)
+
+
+def test_falling_back_from_invalid_stored_settings_logs_a_warning(db, caplog):
+    import logging
+
+    with db.begin() as conn:
+        conn.execute(
+            text("INSERT INTO estates_settings (workspace, data) VALUES ('kushestates', CAST(:d AS jsonb))"),
+            {"d": '{"flip_rate": 7}'},
+        )
+    with caplog.at_level(logging.WARNING, logger="shelby.KushEstates.settings"):
+        assert SettingsStore(db).get() == EstatesSettings()
+    assert "kushestates" in caplog.text and "defaults" in caplog.text

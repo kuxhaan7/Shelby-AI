@@ -1,5 +1,6 @@
 """KushEstates settings: the model and its Postgres-backed store."""
 
+import logging
 import math
 from typing import Annotated
 
@@ -12,6 +13,8 @@ Rate = Annotated[float, Field(gt=0, le=1, allow_inf_nan=False)]
 Fraction = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 Name = Annotated[str, Field(min_length=1, max_length=100)]
 _LEVELS = {"light", "medium", "heavy"}
+
+log = logging.getLogger(__name__)
 
 
 class EstatesSettings(BaseModel):
@@ -59,7 +62,9 @@ class SettingsStore:
             return EstatesSettings()
         try:
             return EstatesSettings.model_validate(data)
-        except ValidationError:
+        except ValidationError as exc:
+            log.warning("stored settings for %s are invalid; using the defaults: %s",
+                        self.workspace, exc.errors(include_url=False, include_input=False))
             return EstatesSettings()
 
     def put(self, settings: EstatesSettings) -> EstatesSettings:
