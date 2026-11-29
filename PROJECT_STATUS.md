@@ -176,7 +176,7 @@ Shipped: a real-estate wholesaling workspace inside Shelby. It is optional (need
 - Postgres with Alembic migrations; deals, tasks, approvals, a cost ledger and settings.
 - Deal analysis (ARV from comps, repairs, MAO, seller ceiling, stress test) and the Handbook house rules, run as checks on every agent draft.
 - An Acquisitions agent behind an approval-gated orchestrator. Drafts (`call_script`, `call_summary`, `deal_analysis`, `offer`) wait as pending approvals; only an approval moves a deal's stage, a failed check blocks approval unless the owner gives an override reason, and every move is recorded in the deal history.
-- An owner-only `/estates/*` API (deals, tasks, approvals, overview, agents, settings) and a React dashboard in `web/`, built in the Docker image and served at `/` to the owner only. The Handbook is ingested as an owner-only document.
+- An owner-only `/estates/*` API (deals, tasks, approvals, overview, agents, settings) and a React dashboard in `web/`, built in the Docker image and served at `/` to the owner only. The Handbook is not ingested yet; once ingested it is an owner-only document (see the README).
 - An end-to-end test walks a deal from lead to contract over HTTP.
 
 Deliberately not there: no outbound actions of any kind. Nothing is sent, and there is no Gmail, Facebook, Instagram or Twilio integration yet. The production database is the optional Cloud SQL Terraform task; until it is applied, KushEstates runs against a local Postgres.
@@ -185,3 +185,4 @@ Deliberately not there: no outbound actions of any kind. Nothing is sent, and th
 
 - Add the LangSmith evaluation screenshot to the README.
 - Rotate any API keys or tokens that were shared in plaintext during development.
+- When the Handbook is ingested, its owner-only chunks land in `data/qdrant`, which ships in the Docker image (owner-only in search, but readable by anyone who can pull the image).

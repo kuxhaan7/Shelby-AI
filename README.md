@@ -118,7 +118,7 @@ Without `SHELBY_DATABASE_URL` the rest of Shelby runs as before and the `/estate
 
 Tests: with Postgres up, `pytest tests/KushEstates`; the dashboard tests are `cd web && npm test`.
 
-To ingest the Handbook, put the PDF in `data/docs/owner/` and run `python -m shelby.rag.ingest data/docs`. Files under `owner/` stay owner-only in search.
+To ingest the Handbook, put the PDF in `data/docs/owner/` and run `python -m shelby.rag.ingest data/docs`. Files under `owner/` stay owner-only in search. Note: the search index in `data/qdrant` is copied into the Docker image, so the Handbook's owner-only chunks are baked into the image at ingest time; only people who can pull the image can read them, but keep that in mind before ingesting.
 
 ## Deployment
 

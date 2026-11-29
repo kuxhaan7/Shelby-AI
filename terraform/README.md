@@ -264,6 +264,17 @@ off deletion protection on the instance (`gcloud sql instances patch
 <instance> --no-deletion-protection`), then delete the instance in the
 console or with `gcloud sql instances delete`. Take a backup first.
 
+Turning the flag back on after it was off: the abandoned database and user
+still exist in Cloud SQL, so a plain apply fails trying to create them.
+Import them first, then apply (the apply sets a new password on the user and
+stores it in the URL secret):
+
+```bash
+terraform import 'module.tenant["<tenant>"].google_sql_database.tenant[0]' <project>/<instance>/kushestates
+terraform import 'module.tenant["<tenant>"].google_sql_user.tenant[0]' <project>/<instance>/kushestates
+terraform plan -var enable_database=true    # read it before applying
+```
+
 When the new Cloud Run revision starts, the app runs the Alembic migrations
 itself, serialised across instances by a Postgres advisory lock, so no
 manual migration step is needed.
