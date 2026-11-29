@@ -12,7 +12,7 @@ from dataclasses import asdict
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -278,6 +278,12 @@ def deal_analysis(deal_id: str, est: Est):
     deal = est.deals.get(deal_id)
     result = analyze(deal.numbers, est.settings.get())
     return {**asdict(result), "render": render(result)}
+
+
+@router.get("/places/suggest")
+def suggest_addresses(geo: Geo, q: Annotated[str, Query(min_length=3, max_length=200)]):
+    """Street addresses that complete what the owner has typed in an address box."""
+    return {"suggestions": geo.suggest(q.strip())}
 
 
 def _place_json(place) -> dict | None:

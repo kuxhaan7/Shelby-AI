@@ -1,7 +1,8 @@
 import { useState } from "react";
+import AddressInput from "./AddressInput";
 import { useCreateDeal, useRefreshAll } from "../hooks";
 import ErrorNote from "./ErrorNote";
-import { btnCls, Field, ghostBtnCls, inputCls } from "./ui";
+import { btnCls, Field, ghostBtnCls } from "./ui";
 
 export default function NewDealForm({ onDone }: { onDone: () => void }) {
   const [address, setAddress] = useState("");
@@ -20,7 +21,7 @@ export default function NewDealForm({ onDone }: { onDone: () => void }) {
     >
       <div className="min-w-56 flex-1">
         <Field label="Address" error={missing ? "Address is required." : undefined}>
-          <input className={inputCls} value={address} onChange={(e) => setAddress(e.target.value)} />
+          <AddressInput value={address} onChange={setAddress} />
         </Field>
       </div>
       <button type="submit" className={btnCls} disabled={create.isPending}>

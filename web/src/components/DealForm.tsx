@@ -2,6 +2,7 @@ import { useState } from "react";
 import { usePatchDeal } from "../hooks";
 import { buildPatch, fromDeal, MONEY_FIELDS, type Errors, type FormState } from "../lib/dealForm";
 import type { Deal } from "../types";
+import AddressInput from "./AddressInput";
 import CompsEditor from "./CompsEditor";
 import ErrorNote from "./ErrorNote";
 import { btnCls, Field, inputCls } from "./ui";
@@ -49,7 +50,9 @@ export default function DealForm({
       }}
     >
       <div className="grid gap-3 md:grid-cols-2">
-        {text("address", "Address")}
+        <Field label="Address" error={errors.address}>
+          <AddressInput value={form.address} onChange={(v) => setForm({ ...form, address: v })} />
+        </Field>
         {text("state", "State")}
         {text("seller_name", "Seller name")}
         {text("seller_phone", "Seller phone")}

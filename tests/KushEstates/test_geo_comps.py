@@ -106,3 +106,16 @@ def test_from_env_needs_a_key(monkeypatch):
     assert GoogleGeocoder.from_env() is None
     monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "k")
     assert GoogleGeocoder.from_env() is not None
+
+
+def test_suggest_reads_the_predicted_addresses_and_caps_them():
+    payload = {"suggestions": [{"placePrediction": {"text": {"text": f"{n} Oak St, Paterson, NJ, USA"}}} for n in range(8)]
+               + [{"queryPrediction": {"text": {"text": "ignored"}}}]}
+    found = _google(payload).suggest("oak")
+    assert found == [f"{n} Oak St, Paterson, NJ, USA" for n in range(5)]
+
+
+def test_suggest_refusal_raises_without_leaking_the_key():
+    with pytest.raises(GeocodeError, match="HTTP 403") as err:
+        _google({"error": {"message": "API has not been used"}}, status=403).suggest("oak")
+    assert "SECRET-KEY" not in str(err.value)

@@ -13,6 +13,8 @@ from typing import Protocol
 import httpx
 
 GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
+AUTOCOMPLETE_URL = "https://places.googleapis.com/v1/places:autocomplete"
+MAX_SUGGESTIONS = 5
 _EARTH_RADIUS_MI = 3958.8
 
 
@@ -36,6 +38,9 @@ class Geocoder(Protocol):
     def geocode(self, address: str) -> Place | None:
         """The place for an address, or None when it is not found. Raises GeocodeError."""
 
+    def suggest(self, text: str) -> list[str]:
+        """Street addresses that complete what has been typed, best first. Raises GeocodeError."""
+
 
 class GoogleGeocoder:
     def __init__(self, api_key: str, client: httpx.Client | None = None):
@@ -46,6 +51,26 @@ class GoogleGeocoder:
     def from_env(cls) -> "GoogleGeocoder | None":
         key = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
         return cls(key) if key else None
+
+    def suggest(self, text: str) -> list[str]:
+        try:
+            response = self._client.post(
+                AUTOCOMPLETE_URL,
+                headers={"X-Goog-Api-Key": self._key},
+                json={
+                    "input": text,
+                    "includedRegionCodes": ["us"],
+                    "includedPrimaryTypes": ["street_address", "premise", "subpremise"],
+                },
+            )
+            body = response.json()
+        except (httpx.HTTPError, ValueError):
+            raise GeocodeError("Address suggestions failed (network)") from None
+        if response.status_code != 200:
+            message = (body.get("error") or {}).get("message", "") if isinstance(body, dict) else ""
+            raise GeocodeError(f"Address suggestions refused: HTTP {response.status_code} {message}".strip())
+        found = (s.get("placePrediction", {}).get("text", {}).get("text") for s in body.get("suggestions", []))
+        return [t for t in found if t][:MAX_SUGGESTIONS]
 
     def geocode(self, address: str) -> Place | None:
         try:

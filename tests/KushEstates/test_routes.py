@@ -313,6 +313,9 @@ class _FakeGeo:
     def __init__(self, miles):
         self.miles, self.calls = miles, []
 
+    def suggest(self, text):
+        return [f"{text} Rd, Paterson, NJ, USA"]
+
     def geocode(self, address):
         from shelby.KushEstates.geo import Place
 
@@ -364,3 +367,11 @@ def test_validate_is_503_without_a_key_and_502_when_google_refuses(client, set_g
 def test_validate_needs_the_owner(client):
     deal = _new_deal(client)
     assert client.post(f"/estates/deals/{deal['id']}/validate").status_code in (401, 403)
+
+
+def test_suggest_returns_addresses_and_needs_three_characters(client, set_geocoder):
+    set_geocoder(_FakeGeo({}))
+    ok = client.get("/estates/places/suggest", params={"q": "12 Oak"}, headers=OWNER)
+    assert ok.json() == {"suggestions": ["12 Oak Rd, Paterson, NJ, USA"]}
+    assert client.get("/estates/places/suggest", params={"q": "12"}, headers=OWNER).status_code == 422
+    assert client.get("/estates/places/suggest", params={"q": "12 Oak"}).status_code in (401, 403)

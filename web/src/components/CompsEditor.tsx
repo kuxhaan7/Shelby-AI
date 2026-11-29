@@ -1,3 +1,4 @@
+import AddressInput from "./AddressInput";
 import { BLANK_COMP, type CompRow, type Errors } from "../lib/dealForm";
 import { Field, ghostBtnCls, inputCls } from "./ui";
 
@@ -29,12 +30,16 @@ export default function CompsEditor({
           {COLUMNS.map(([key, label, type]) => (
             <div key={key} className={key === "address" ? "col-span-2" : ""}>
               <Field label={`Comp ${i + 1} ${label}`} error={errors[`comps.${i}.${key}`]}>
-                <input
-                  className={inputCls}
-                  type={type}
-                  value={row[key]}
-                  onChange={(e) => set(i, key, e.target.value)}
-                />
+                {key === "address" ? (
+                  <AddressInput value={row[key]} onChange={(v) => set(i, key, v)} />
+                ) : (
+                  <input
+                    className={inputCls}
+                    type={type}
+                    value={row[key]}
+                    onChange={(e) => set(i, key, e.target.value)}
+                  />
+                )}
               </Field>
             </div>
           ))}
