@@ -6,6 +6,10 @@
 # Secrets
 .env
 .env.*
+# Nested env files too (Docker matches `.env.*` at the root only): web/.env.local
+# holds the dashboard's owner token.
+**/.env
+**/.env.*
 *.pem
 *.key
 terraform/

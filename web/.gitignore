@@ -1,2 +1,5 @@
 node_modules
 dist
+# .env.local holds VITE_OWNER_TOKEN: never commit it. An .env.example may be committed.
+.env*
+!.env.example

@@ -6,6 +6,9 @@
 # Secrets
 .env
 .env.*
+# Nested env files too: web/.env.local holds the dashboard's owner token.
+**/.env
+**/.env.*
 *.pem
 *.key
 terraform/
@@ -32,3 +35,7 @@ data/*
 !data/docs
 data/docs/*
 !data/docs/public
+
+# Dashboard: built inside the image by the Node stage
+web/node_modules
+web/dist
