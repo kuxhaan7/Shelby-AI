@@ -76,6 +76,9 @@ body {
 .hbtn .short { display: none; }
 .hbtn:hover { color: var(--fg); background: var(--surface); }
 .hbtn.primary { color: var(--fg); border-color: var(--border); }
+.hbtn.estates { color: var(--accent-fg); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.hbtn.estates:hover { color: var(--accent-fg); background: var(--accent); filter: brightness(1.1); }
+.hbtn[hidden] { display: none; }
 .hbtn.primary:hover { border-color: var(--faint); }
 .icon-btn { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid transparent;
   background: none; color: var(--muted); cursor: pointer; transition: all .14s; }
@@ -268,6 +271,7 @@ body {
     <div class="hbtns">
       <button id="speak-btn" class="hbtn label" title="Auto-speak Shelby's replies"><span class="full">Speak: off</span><span class="short">Speak</span></button>
       <button id="login-btn" class="hbtn label" title="Sign in with Google">Sign in</button>
+      <button id="estates-btn" class="hbtn label estates" hidden title="Open the KushEstates dashboard">KushEstates</button>
       <button id="admin-btn" class="hbtn label">Admin</button>
       <button id="clear-btn" class="hbtn label">Clear</button>
       <button id="theme-btn" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">
@@ -720,6 +724,8 @@ fetch('/auth/me').then(r=>r.json()).then(me=>{
   if(!me.email)return;                       // not signed in: the button stays "Sign in"
   loginBtn.textContent='Sign out';
   isOwner = me.role==='owner';
+  // KushEstates is owner-only: its button exists for the signed-in owner and nobody else.
+  if(isOwner){ const eb=document.getElementById('estates-btn'); eb.hidden=false; eb.onclick=()=>{location.href='/kushestates';}; }
   // Tell the user which Shelby they're talking to: the owner gets the full agent.
   const st=document.querySelector('.status');
   if(st && st.lastChild) st.lastChild.textContent = me.role==='owner' ? 'owner · full agent' : `${me.role} · documents`;

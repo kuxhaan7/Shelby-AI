@@ -38,7 +38,7 @@ log = logging.getLogger(__name__)
 configure_logging()
 
 STATIC_DIR = Path(__file__).parent / "static"
-# The built KushEstates dashboard (web/dist). Only the owner is ever served it; see index().
+# The built KushEstates dashboard (web/dist). Only the owner is ever served it; see kushestates_dashboard().
 DASHBOARD_DIR = Path(__file__).resolve().parents[2] / "web" / "dist"
 MAX_WEBHOOK_BYTES = 1024 * 1024
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
@@ -143,11 +143,8 @@ async def observe(request: Request, call_next):
 # ── Web UI and health ────────────────────────────────────────────────────────
 
 @app.get("/", include_in_schema=False)
-async def index(user: User = Depends(current_user)):
-    # The owner gets the dashboard once it is built; everyone else, always the public chat.
-    dashboard = DASHBOARD_DIR / "index.html"
-    if user.role is Role.OWNER and dashboard.is_file():
-        return FileResponse(dashboard)
+async def index():
+    # Shelby's own page, for everyone. The owner reaches KushEstates from its header button.
     # GOOGLE_SITE_VERIFICATION holds the code for Google's meta-tag verification.
     # (A value ending in .html is the file method, served by the route below.)
     code = os.getenv("GOOGLE_SITE_VERIFICATION", "")
@@ -156,6 +153,18 @@ async def index(user: User = Depends(current_user)):
         tag = f'<meta name="google-site-verification" content="{code}">'
         return HTMLResponse(html.replace("</head>", f"  {tag}\n</head>", 1))
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get(
+    "/kushestates", include_in_schema=False,
+    dependencies=[Depends(require(Permission.MANAGE_ESTATES))],
+)
+async def kushestates_dashboard():
+    """The KushEstates dashboard, for the signed-in owner only."""
+    dashboard = DASHBOARD_DIR / "index.html"
+    if not dashboard.is_file():
+        raise HTTPException(404, "The KushEstates dashboard is not built.")
+    return FileResponse(dashboard)
 
 
 @app.get("/google{code}.html", include_in_schema=False)

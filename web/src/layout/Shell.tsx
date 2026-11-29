@@ -43,6 +43,12 @@ export default function Shell({ email }: { email: string | null }) {
             </NavLink>
           ))}
         </nav>
+        <a
+          href="/"
+          className="mt-3 block rounded-xl px-3.5 py-2 text-sm font-medium whitespace-nowrap text-fg transition hover:bg-white/70 md:mt-6"
+        >
+          &larr; Back to Shelby
+        </a>
         {email && <div className="mt-4 hidden truncate text-xs text-muted md:block">{email}</div>}
       </aside>
       <main className="min-w-0 flex-1 px-1 py-2 md:px-4 md:py-3">

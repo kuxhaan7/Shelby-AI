@@ -1,4 +1,4 @@
-"""Owner-only serving of the dashboard at `/`. No database: nothing here touches Postgres."""
+"""Owner-only serving of the dashboard at `/kushestates` (Shelby stays at `/`). No database: nothing here touches Postgres."""
 import pytest
 from fastapi.testclient import TestClient
 
@@ -35,24 +35,34 @@ def _viewer_cookie():
     return {sessions.SESSION_COOKIE: sessions.sign({"sub": "1", "email": "guest@example.com"}, sessions.SESSION_SALT)}
 
 
-def test_owner_gets_the_dashboard_at_root_when_it_is_built(client, dist):
-    r = client.get("/", headers=OWNER)
-    assert r.status_code == 200 and "DASHBOARD-MARKER" in r.text
-
-
-def test_anonymous_and_viewer_still_get_the_public_chat_at_root(client, dist):
-    anonymous = client.get("/")
-    viewer = client.get("/", cookies=_viewer_cookie())
-    for r in (anonymous, viewer):
+def test_everyone_including_the_owner_gets_shelby_at_root(client, dist):
+    for kwargs in ({}, {"cookies": _viewer_cookie()}, {"headers": OWNER}):
+        r = client.get("/", **kwargs)
         assert r.status_code == 200 and "DASHBOARD-MARKER" not in r.text
         assert r.content == (main.STATIC_DIR / "index.html").read_bytes()
 
 
-def test_owner_gets_the_public_chat_when_no_dashboard_build_exists(client, tmp_path, monkeypatch):
+def test_shelby_page_has_a_kushestates_button_that_only_the_owner_sees():
+    html = (main.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'id="estates-btn"' in html and 'id="estates-btn" class="hbtn label estates" hidden' in html
+    assert "isOwner){ const eb=document.getElementById('estates-btn'); eb.hidden=false" in html
+    assert "location.href='/kushestates'" in html
+
+
+def test_owner_gets_the_dashboard_at_kushestates(client, dist):
+    r = client.get("/kushestates", headers=OWNER)
+    assert r.status_code == 200 and "DASHBOARD-MARKER" in r.text
+
+
+def test_kushestates_needs_the_owner(client, dist):
+    for kwargs in ({}, {"cookies": _viewer_cookie()}):
+        r = client.get("/kushestates", **kwargs)
+        assert r.status_code in (401, 403) and "DASHBOARD-MARKER" not in r.text
+
+
+def test_kushestates_is_404_for_the_owner_when_no_dashboard_build_exists(client, tmp_path, monkeypatch):
     monkeypatch.setattr(main, "DASHBOARD_DIR", tmp_path / "missing")
-    r = client.get("/", headers=OWNER)
-    assert r.status_code == 200 and "DASHBOARD-MARKER" not in r.text
-    assert r.content == (main.STATIC_DIR / "index.html").read_bytes()
+    assert client.get("/kushestates", headers=OWNER).status_code == 404
 
 
 def test_site_verification_still_applies_to_the_public_path(client, dist, monkeypatch):
