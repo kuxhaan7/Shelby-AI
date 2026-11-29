@@ -13,7 +13,7 @@ export default function DealCard({ deal, nextTask }: { deal: Deal; nextTask?: Ta
         <span>{stageLabel(deal.stage)}</span>
         {fee !== null && <span className="rounded bg-ok/20 px-2 py-0.5 font-medium text-ok">{formatUsd(fee)} fee</span>}
       </div>
-      <p className="mt-2 text-xs">{nextTask ? `Next: ${nextTask.title}` : "No open task"}</p>
+      <p className="mt-2 text-xs">{nextTask ? `Next: ${nextTask.title} (${nextTask.assignee})` : "No open task"}</p>
     </article>
   );
 }

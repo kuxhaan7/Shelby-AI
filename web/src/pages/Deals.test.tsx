@@ -30,21 +30,21 @@ describe("Deals board", () => {
     expect(within(screen.getByRole("region", { name: "Dead" })).getByText("3 Dead Ct")).toBeInTheDocument();
   });
 
-  it("a card shows the next open task and the fee chip", async () => {
+  it("a card shows the next open task, its assignee and the fee chip", async () => {
     const deal = makeDeal({ numbers: { ...makeDeal().numbers, assignment_fee: 12000 } });
     mockApi({
       "GET /estates/deals": { json: [deal] },
       "GET /estates/tasks": {
         json: [
           makeTask({ id: "t1", title: "Later task", due: "2026-12-30" }),
-          makeTask({ id: "t2", title: "Sooner task", due: "2026-12-01" }),
+          makeTask({ id: "t2", title: "Sooner task", due: "2026-12-01", assignee: "partner" }),
           makeTask({ id: "t3", title: "Finished task", status: "done", due: "2026-11-01" }),
         ],
       },
     });
     renderAt(<Deals />);
     const card = (await screen.findByText("12 Oak St")).closest("article")!;
-    expect(await within(card).findByText(/Sooner task/)).toBeInTheDocument();
+    expect(await within(card).findByText("Next: Sooner task (partner)")).toBeInTheDocument();
     expect(within(card).queryByText(/Later task|Finished task/)).not.toBeInTheDocument();
     expect(within(card).getByText("$12,000 fee")).toBeInTheDocument();
   });
