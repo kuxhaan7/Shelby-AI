@@ -50,7 +50,8 @@ class GoogleGeocoder:
     @classmethod
     def from_env(cls) -> "GoogleGeocoder | None":
         key = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
-        return cls(key) if key else None
+        # Terraform fills every unset Secret Manager slot with REPLACE_ME; that means "not set".
+        return cls(key) if key and key != "REPLACE_ME" else None
 
     def suggest(self, text: str) -> list[str]:
         try:

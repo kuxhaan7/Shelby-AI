@@ -104,6 +104,8 @@ def test_a_network_failure_raises_without_leaking_the_key():
 def test_from_env_needs_a_key(monkeypatch):
     monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
     assert GoogleGeocoder.from_env() is None
+    monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "REPLACE_ME")
+    assert GoogleGeocoder.from_env() is None
     monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "k")
     assert GoogleGeocoder.from_env() is not None
 

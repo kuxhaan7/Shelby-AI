@@ -117,6 +117,8 @@ variable "managed_secrets" {
     "GOOGLE_CLIENT_SECRET",
     "SHELBY_SESSION_SECRET",
     "SHELBY_OWNER_TOKEN",
+    # KushEstates address suggestions and checks (Google Places + Geocoding). Off while it holds REPLACE_ME.
+    "GOOGLE_MAPS_API_KEY",
   ]
 }
 
