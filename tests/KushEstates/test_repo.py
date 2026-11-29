@@ -173,3 +173,9 @@ def test_database_url_rewrites_plain_postgres_scheme_and_is_none_when_unset(monk
     assert kdb.database_url() == "postgresql+psycopg://u:p@h:5432/d"
     monkeypatch.setenv("SHELBY_DATABASE_URL", "postgresql+psycopg://u:p@h/d")
     assert kdb.database_url() == "postgresql+psycopg://u:p@h/d"
+
+
+def test_the_engine_pool_is_small_enough_for_a_micro_database(engine):
+    # db-f1-micro allows about 25 connections, shared by every Cloud Run instance.
+    assert engine.pool.size() == 3
+    assert engine.pool._max_overflow == 2

@@ -22,7 +22,8 @@ def database_url() -> str | None:
 
 @lru_cache(maxsize=None)
 def _engine(url: str) -> Engine:
-    return create_engine(url, pool_pre_ping=True)
+    # Small pool: db-f1-micro allows about 25 connections across every Cloud Run instance.
+    return create_engine(url, pool_pre_ping=True, pool_size=3, max_overflow=2)
 
 
 def get_engine(url: str | None = None) -> Engine:
