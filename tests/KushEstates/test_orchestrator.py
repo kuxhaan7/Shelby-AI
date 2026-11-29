@@ -386,6 +386,9 @@ def test_a_call_script_stays_approvable_after_the_deal_moves(estates, fake_model
     estates.orchestrator.move_stage(deal.id, Stage.ANALYSIS, reason="by hand", expected_version=deal.version)
     assert estates.orchestrator.decide(approval.id, "approve").status == "approved"
     assert estates.deals.get(deal.id).stage is Stage.ANALYSIS
+    # The call is no longer the next step, so approving the old script makes no call task.
+    titles = [t.title for t in estates.tasks.list(deal_id=deal.id)]
+    assert titles == [TASK_ON_ENTRY[Stage.ANALYSIS][0]]
 
 
 @pytest.mark.parametrize("said", ["", "   ", "Max iterations reached."])

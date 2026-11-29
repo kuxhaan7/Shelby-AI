@@ -192,7 +192,10 @@ class Orchestrator:
         # also win; only the winner applies its effect on the deal.
         decided = self._claim(approval, changes)
         if approval.target_stage is None:
-            self._create_task(CALL_SCRIPT_TASK, "kushaan", deal.id)
+            # A call script moves nothing; the call task only makes sense while the deal is
+            # still in the stage the script was written for.
+            if deal.stage is approval.from_stage:
+                self._create_task(CALL_SCRIPT_TASK, "kushaan", deal.id)
             return decided
         try:
             self.deals.move_stage(
