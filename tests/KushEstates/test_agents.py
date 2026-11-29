@@ -69,3 +69,56 @@ def test_get_of_a_missing_agent_raises_not_found(registry):
 
     with pytest.raises(NotFound):
         registry.get("nobody")
+
+
+# --- refreshing unedited defaults from code (Ruling 25) ---
+
+def _new_default(monkeypatch, **changes):
+    from shelby.KushEstates import agents
+
+    old = DEFAULT_AGENTS["acquisitions"]
+    new = agents.with_default_hash(old.model_copy(update=changes))
+    monkeypatch.setitem(agents.DEFAULT_AGENTS, "acquisitions", new)
+    return new
+
+
+def test_a_default_is_stored_with_the_hash_of_its_content(registry):
+    acq = registry.get("acquisitions")
+    from shelby.KushEstates.agents import content_hash
+
+    assert acq.default_hash and acq.default_hash == content_hash(acq)
+    assert len(acq.default_hash) == 64
+
+
+def test_content_hash_ignores_the_stored_hash_and_tracks_every_content_field():
+    from shelby.KushEstates.agents import content_hash
+
+    acq = DEFAULT_AGENTS["acquisitions"]
+    assert content_hash(acq) == content_hash(acq.model_copy(update={"default_hash": None}))
+    for change in ({"role_prompt": "x"}, {"model": "m"}, {"allowed_tools": ["calculate"]},
+                   {"stages": [Stage.LEAD]}):
+        assert content_hash(acq.model_copy(update=change)) != content_hash(acq)
+
+
+def test_ensure_defaults_refreshes_an_unedited_default_when_the_code_changes(registry, monkeypatch):
+    new = _new_default(monkeypatch, role_prompt="New prompt from code.", stages=[Stage.LEAD])
+    registry.ensure_defaults()
+    acq = registry.get("acquisitions")
+    assert acq == new
+    assert acq.role_prompt == "New prompt from code." and acq.stages == [Stage.LEAD]
+
+
+def test_ensure_defaults_leaves_an_edited_default_alone_when_the_code_changes(registry, monkeypatch):
+    edited = registry.get("acquisitions").model_copy(update={"role_prompt": "Edited by Kushaan."})
+    registry.put(edited)  # keeps the old default_hash, which no longer matches the body
+    _new_default(monkeypatch, role_prompt="New prompt from code.")
+    registry.ensure_defaults()
+    assert registry.get("acquisitions").role_prompt == "Edited by Kushaan."
+
+
+def test_ensure_defaults_leaves_a_row_with_no_stored_hash_alone(registry, monkeypatch):
+    old_prompt = DEFAULT_AGENTS["acquisitions"].role_prompt
+    registry.put(registry.get("acquisitions").model_copy(update={"default_hash": None}))
+    _new_default(monkeypatch, role_prompt="New prompt from code.")
+    registry.ensure_defaults()
+    assert registry.get("acquisitions").role_prompt == old_prompt

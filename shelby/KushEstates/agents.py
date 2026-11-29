@@ -2,8 +2,15 @@
 
 Phase 1 agents have no outbound tools: a definition may only list tools from SAFE_TOOLS.
 Definitions live in the `agents` table, one row per name per workspace.
+
+A default agent's row carries `default_hash`, the SHA-256 of the content it was written with.
+When the code's default changes, `ensure_defaults` refreshes a row only if its content still
+hashes to its stored `default_hash` (nobody edited it); an edited row, or one with no hash,
+is left alone.
 """
 
+import hashlib
+import json
 import logging
 import uuid
 from pathlib import Path
@@ -31,6 +38,8 @@ class AgentDefinition(BaseModel):
     model: str | None = None
     allowed_tools: list[str]
     stages: list[Stage]
+    # SHA-256 of the content fields when the row was written from a code default; None otherwise.
+    default_hash: str | None = None
 
     @field_validator("allowed_tools")
     @classmethod
@@ -41,17 +50,27 @@ class AgentDefinition(BaseModel):
         return tools
 
 
+def content_hash(definition: AgentDefinition) -> str:
+    """SHA-256 of the content fields (everything but default_hash itself)."""
+    data = definition.model_dump(mode="json", exclude={"default_hash"})
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def with_default_hash(definition: AgentDefinition) -> AgentDefinition:
+    return definition.model_copy(update={"default_hash": content_hash(definition)})
+
+
 def _prompt(name: str) -> str:
     return (_PROMPTS / f"{name}.md").read_text(encoding="utf-8")
 
 
 DEFAULT_AGENTS: dict[str, AgentDefinition] = {
-    "acquisitions": AgentDefinition(
+    "acquisitions": with_default_hash(AgentDefinition(
         name="acquisitions",
         role_prompt=_prompt("acquisitions"),
         allowed_tools=sorted(SAFE_TOOLS),
         stages=[Stage.LEAD, Stage.ANALYSIS, Stage.OFFER],
-    ),
+    )),
 }
 
 agents_table = Table(
@@ -81,12 +100,36 @@ class AgentRegistry:
         )
 
     def ensure_defaults(self) -> None:
-        """Insert any default agent that has no row yet. An existing row is never overwritten."""
+        """Insert any default agent that has no row yet, and refresh a row that is an unedited
+        older default (its content still hashes to its stored default_hash). Edited rows and
+        rows with no stored hash are never overwritten."""
         with self.engine.begin() as conn:
             for definition in DEFAULT_AGENTS.values():
                 conn.execute(self._insert(definition).on_conflict_do_nothing(
                     index_elements=["workspace", "name"]
                 ))
+                row = conn.execute(
+                    select(_t.id, _t.data)
+                    .where(_t.workspace == self.workspace, _t.name == definition.name)
+                    .with_for_update()
+                ).one()
+                if self._is_stale_default(row.data, definition):
+                    conn.execute(agents_table.update().where(_t.id == row.id).values(
+                        data=definition.model_dump(mode="json"),
+                        version=_t.version + 1, updated_at=func.now(),
+                    ))
+                    log.info("refreshed the default agent %r from code", definition.name)
+
+    @staticmethod
+    def _is_stale_default(data: dict, default: AgentDefinition) -> bool:
+        stored_hash = data.get("default_hash")
+        if not stored_hash or stored_hash == default.default_hash:
+            return False
+        try:
+            stored = AgentDefinition.model_validate(data)
+        except ValidationError:
+            return False
+        return content_hash(stored) == stored_hash
 
     def get(self, name: str) -> AgentDefinition:
         stmt = select(_t.data).where(_t.workspace == self.workspace, _t.name == name)

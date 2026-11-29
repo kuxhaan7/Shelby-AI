@@ -116,6 +116,7 @@ export interface AgentDefinition {
   model: string | null;
   allowed_tools: string[];
   stages: Stage[];
+  default_hash?: string | null;
 }
 
 export interface Overview {
