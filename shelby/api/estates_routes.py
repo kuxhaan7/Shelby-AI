@@ -21,7 +21,9 @@ from starlette.concurrency import run_in_threadpool
 
 from ..KushEstates import Estates
 from ..KushEstates.analysis import AnalysisError, analyze, render
+from ..KushEstates.comps import check_comps
 from ..KushEstates.deals import review_metrics
+from ..KushEstates.geo import GeocodeError, Geocoder, GoogleGeocoder
 from ..KushEstates.models import Comp, ExitType, Numbers, Stage
 from ..KushEstates.orchestrator import (
     AgentFailed, AlreadyDecided, ChecksFailed, SpendCapReached, StageHasNoAgent, StaleApproval,
@@ -55,6 +57,8 @@ def _map_error(exc: Exception) -> JSONResponse | None:
         return _error(422, str(exc))
     if isinstance(exc, SpendCapReached):
         return _error(503, str(exc))
+    if isinstance(exc, GeocodeError):
+        return _error(502, str(exc))
     if isinstance(exc, AgentFailed):
         return _error(502, str(exc))
     if isinstance(exc, (StageHasNoAgent, ValueError)):
@@ -94,6 +98,16 @@ router = APIRouter(
     dependencies=[Depends(require(Permission.MANAGE_ESTATES))],
 )
 Est = Annotated[Estates, Depends(get_estates)]
+
+
+def get_geocoder(request: Request) -> Geocoder:
+    geocoder = getattr(request.app.state, "geocoder", None) or GoogleGeocoder.from_env()
+    if geocoder is None:
+        raise HTTPException(503, "Address checks are off: GOOGLE_MAPS_API_KEY is not set")
+    return geocoder
+
+
+Geo = Annotated[Geocoder, Depends(get_geocoder)]
 
 
 # ── request bodies ───────────────────────────────────────────────────────────
@@ -264,6 +278,33 @@ def deal_analysis(deal_id: str, est: Est):
     deal = est.deals.get(deal_id)
     result = analyze(deal.numbers, est.settings.get())
     return {**asdict(result), "render": render(result)}
+
+
+def _place_json(place) -> dict | None:
+    return None if place is None else {
+        "formatted": place.formatted, "lat": place.lat, "lng": place.lng,
+        "precise": place.precise, "partial": place.partial,
+    }
+
+
+@router.post("/deals/{deal_id}/validate")
+def validate_deal(deal_id: str, est: Est, geo: Geo):
+    """Look up the deal's address and its comps on Google and check the comps against the
+    Handbook's selection rules. Advisory: it changes nothing and blocks nothing."""
+    deal = est.deals.get(deal_id)
+    subject = geo.geocode(deal.address)
+    comps = deal.numbers.comps
+    places = [geo.geocode(c.address) for c in comps]
+    reports, summary = check_comps(subject, deal.numbers.subject_sqft, comps, places, date.today())
+    return {
+        "address": {"input": deal.address, "place": _place_json(subject)},
+        "comps": [
+            {"address": r.comp.address, "place": _place_json(r.place), "distance_mi": r.distance_mi,
+             "checks": [c.model_dump(mode="json") for c in r.checks]}
+            for r in reports
+        ],
+        "summary": [c.model_dump(mode="json") for c in summary],
+    }
 
 
 @router.post("/deals/{deal_id}/run")

@@ -128,3 +128,33 @@ describe("Deal detail", () => {
     );
   });
 });
+
+describe("Address and comps check", () => {
+  it("shows what Google read and lists only the failed checks", async () => {
+    mockApi({
+      "GET /estates/deals/d1": { json: makeDeal() },
+      "POST /estates/deals/d1/validate": {
+        json: {
+          address: {
+            input: "12 Oak St",
+            place: { formatted: "12 Oak St, Paterson, NJ 07501, USA", lat: 1, lng: 2, precise: true, partial: false },
+          },
+          comps: [
+            {
+              address: "9 Elm St",
+              place: null,
+              distance_mi: null,
+              checks: [{ rule: "comp_address_found", passed: false, detail: "Google could not find this address" }],
+            },
+          ],
+          summary: [{ rule: "comp_count", passed: true, detail: "" }],
+        },
+      },
+    });
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Check address and comps" }));
+    expect(await screen.findByText("12 Oak St, Paterson, NJ 07501, USA")).toBeInTheDocument();
+    expect(screen.getByText("Google could not find this address")).toBeInTheDocument();
+  });
+});

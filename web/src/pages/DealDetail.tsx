@@ -5,6 +5,7 @@ import ErrorNote from "../components/ErrorNote";
 import HistoryList from "../components/HistoryList";
 import MovePanel from "../components/MovePanel";
 import RunPanel from "../components/RunPanel";
+import ValidatePanel from "../components/ValidatePanel";
 import { Loading, PageHeader } from "../components/ui";
 import { useDeal } from "../hooks";
 import { stageLabel } from "../lib/money";
@@ -38,6 +39,7 @@ export default function DealDetail() {
         />
         <div className="space-y-8">
           <RunPanel deal={d} />
+          <ValidatePanel dealId={d.id} />
           <MovePanel key={d.version} deal={d} onReload={reload} />
           <HistoryList events={d.history} />
         </div>

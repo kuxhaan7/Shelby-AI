@@ -3,6 +3,7 @@ import { api } from "./api";
 import type {
   AgentDefinition,
   AnalysisResult,
+  ValidationResult,
   Approval,
   Deal,
   Overview,
@@ -65,6 +66,9 @@ export const useRunAgent = (id: string) =>
 
 export const useAnalysis = (id: string) =>
   useMutation({ mutationFn: () => api<AnalysisResult>(`/estates/deals/${id}/analysis`, { method: "POST" }) });
+
+export const useValidateDeal = (id: string) =>
+  useMutation({ mutationFn: () => api<ValidationResult>(`/estates/deals/${id}/validate`, { method: "POST" }) });
 
 export const useCreateTask = () =>
   useEstatesMutation((body: { title: string; assignee: string; deal_id?: string; due?: string }) =>

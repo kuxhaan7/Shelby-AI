@@ -1,0 +1,81 @@
+"""Address lookup through the Google Geocoding API.
+
+A Geocoder turns a street address into a standard form plus coordinates. The coordinates let
+the comp checks compute real distances instead of trusting typed ones. Nothing here is
+required to run KushEstates: without GOOGLE_MAPS_API_KEY the validate route answers 503.
+"""
+
+import math
+import os
+from dataclasses import dataclass
+from typing import Protocol
+
+import httpx
+
+GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
+_EARTH_RADIUS_MI = 3958.8
+
+
+class GeocodeError(RuntimeError):
+    """The geocoding service refused or failed (bad key, API not enabled, quota, network)."""
+
+
+@dataclass(frozen=True)
+class Place:
+    formatted: str
+    lat: float
+    lng: float
+    # Google's location_type is ROOFTOP or RANGE_INTERPOLATED for a street address; anything
+    # else (GEOMETRIC_CENTER, APPROXIMATE) is a street, a town or a guess.
+    precise: bool
+    # Google matched only part of the input (often a typo or a missing unit).
+    partial: bool
+
+
+class Geocoder(Protocol):
+    def geocode(self, address: str) -> Place | None:
+        """The place for an address, or None when it is not found. Raises GeocodeError."""
+
+
+class GoogleGeocoder:
+    def __init__(self, api_key: str, client: httpx.Client | None = None):
+        self._key = api_key
+        self._client = client or httpx.Client(timeout=10)
+
+    @classmethod
+    def from_env(cls) -> "GoogleGeocoder | None":
+        key = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
+        return cls(key) if key else None
+
+    def geocode(self, address: str) -> Place | None:
+        try:
+            response = self._client.get(
+                GEOCODE_URL, params={"address": address, "components": "country:US", "key": self._key},
+            )
+            response.raise_for_status()
+            body = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            # Never include the request URL: it carries the key.
+            raise GeocodeError(f"Geocoding request failed ({type(exc).__name__})") from None
+        status = body.get("status")
+        if status == "ZERO_RESULTS":
+            return None
+        if status != "OK":
+            raise GeocodeError(f"Geocoding refused: {status} {body.get('error_message', '')}".strip())
+        top = body["results"][0]
+        where = top["geometry"]
+        return Place(
+            formatted=top["formatted_address"],
+            lat=where["location"]["lat"],
+            lng=where["location"]["lng"],
+            precise=where.get("location_type") in ("ROOFTOP", "RANGE_INTERPOLATED"),
+            partial=bool(top.get("partial_match")),
+        )
+
+
+def distance_mi(a: Place, b: Place) -> float:
+    """Great-circle distance in miles."""
+    p1, p2 = math.radians(a.lat), math.radians(b.lat)
+    dlat, dlng = p2 - p1, math.radians(b.lng - a.lng)
+    h = math.sin(dlat / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlng / 2) ** 2
+    return 2 * _EARTH_RADIUS_MI * math.asin(math.sqrt(h))

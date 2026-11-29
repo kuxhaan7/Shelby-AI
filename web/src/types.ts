@@ -157,3 +157,24 @@ export const RUN_KINDS: Record<string, Stage> = {
   deal_analysis: "analysis",
   offer: "offer",
 };
+
+export interface ValidationCheck {
+  rule: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface GeoPlace {
+  formatted: string;
+  lat: number;
+  lng: number;
+  precise: boolean;
+  partial: boolean;
+}
+
+/** POST /estates/deals/{id}/validate: Google's view of the address and the Handbook checks on each comp. */
+export interface ValidationResult {
+  address: { input: string; place: GeoPlace | null };
+  comps: { address: string; place: GeoPlace | null; distance_mi: number | null; checks: ValidationCheck[] }[];
+  summary: ValidationCheck[];
+}

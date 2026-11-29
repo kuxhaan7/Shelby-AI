@@ -1,5 +1,6 @@
 """The /estates API: owner-only, backed by Postgres, errors mapped to status codes."""
 
+from datetime import date
 import json
 import re
 
@@ -293,3 +294,73 @@ def test_a_provider_error_is_not_echoed_but_is_logged(client, fake_model, caplog
     assert r.status_code == 502
     assert "SECRET123" not in r.text
     assert "SECRET123" in caplog.text
+
+
+# ── address and comp validation ──────────────────────────────────────────────
+
+@pytest.fixture
+def set_geocoder():
+    def put(geocoder):
+        main.app.state.geocoder = geocoder
+
+    yield put
+    main.app.state._state.pop("geocoder", None)
+
+
+class _FakeGeo:
+    """Subject at the origin; each comp address maps to a miles-north offset, or is unknown."""
+
+    def __init__(self, miles):
+        self.miles, self.calls = miles, []
+
+    def geocode(self, address):
+        from shelby.KushEstates.geo import Place
+
+        self.calls.append(address)
+        if address == "12 Oak St":
+            return Place("12 Oak St, Paterson, NJ 07501, USA", 40.0, -74.0, precise=True, partial=False)
+        if address not in self.miles:
+            return None
+        return Place(address, 40.0 + self.miles[address] / 69.09, -74.0, precise=True, partial=False)
+
+
+def test_validate_reports_the_address_and_each_comp(client, set_geocoder):
+    comps = [
+        {"address": "near", "sold_price": 320000, "sqft": 1560, "sold_date": date.today().isoformat()},
+        {"address": "far", "sold_price": 320000, "sqft": 1560, "sold_date": date.today().isoformat()},
+        {"address": "ghost", "sold_price": 320000, "sqft": 1560},
+    ]
+    deal = _new_deal(client, numbers={"comps": comps, "subject_sqft": 1560})
+    geo = _FakeGeo({"near": 0.2, "far": 2.0})
+    set_geocoder(geo)
+    body = client.post(f"/estates/deals/{deal['id']}/validate", headers=OWNER).json()
+    assert body["address"]["place"]["formatted"].startswith("12 Oak St, Paterson")
+    near, far, ghost = body["comps"]
+    assert near["distance_mi"] == pytest.approx(0.2, abs=0.01)
+    assert all(c["passed"] for c in near["checks"])
+    assert {c["rule"] for c in far["checks"] if not c["passed"]} == {"comp_distance"}
+    assert ghost["place"] is None and ghost["distance_mi"] is None
+    assert body["summary"][0] == {"rule": "comp_count", "passed": True, "detail": ""}
+
+
+def test_validate_is_503_without_a_key_and_502_when_google_refuses(client, set_geocoder, monkeypatch):
+    deal = _new_deal(client)
+    url = f"/estates/deals/{deal['id']}/validate"
+    set_geocoder(None)
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    assert client.post(url, headers=OWNER).status_code == 503
+
+    from shelby.KushEstates.geo import GeocodeError
+
+    class Refusing:
+        def geocode(self, address):
+            raise GeocodeError("Geocoding refused: REQUEST_DENIED")
+
+    set_geocoder(Refusing())
+    r = client.post(url, headers=OWNER)
+    assert r.status_code == 502 and "REQUEST_DENIED" in r.json()["detail"]
+
+
+def test_validate_needs_the_owner(client):
+    deal = _new_deal(client)
+    assert client.post(f"/estates/deals/{deal['id']}/validate").status_code in (401, 403)
