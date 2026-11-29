@@ -59,14 +59,26 @@ async def lifespan(app: FastAPI):
     scheduler = TaskScheduler(skill_registry=skills)
     await run_in_threadpool(scheduler.start)
 
-    # KushEstates needs Postgres, which is optional: without a URL the app runs as before.
-    app.state.estates = None
-    if db.database_url():
-        app.state.estates = await run_in_threadpool(_open_estates)
+    try:
+        # KushEstates needs Postgres, which is optional: without a URL the app runs as before.
+        # A startup failure (database down, failed migration) is logged and leaves the estates
+        # routes answering 503; the public app and the scheduler keep running.
+        app.state.estates = None
+        app.state.estates_failed = False
+        if db.database_url():
+            try:
+                app.state.estates = await run_in_threadpool(_open_estates)
+            except Exception:
+                log.exception("KushEstates failed to start; its routes answer 503")
+                app.state.estates_failed = True
+                try:
+                    db.get_engine().dispose()
+                except Exception:
+                    log.exception("could not dispose the KushEstates database engine")
 
-    yield
-
-    scheduler.shutdown()
+        yield
+    finally:
+        scheduler.shutdown()
 
 
 def _open_estates() -> Estates:

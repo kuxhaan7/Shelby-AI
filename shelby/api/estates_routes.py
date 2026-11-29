@@ -83,6 +83,8 @@ class EstatesRoute(APIRoute):
 def get_estates(request: Request) -> Estates:
     estates = getattr(request.app.state, "estates", None)
     if estates is None:
+        if getattr(request.app.state, "estates_failed", False):
+            raise HTTPException(503, "KushEstates is unavailable: see the server log")
         raise HTTPException(503, "KushEstates database is not configured")
     return estates
 
