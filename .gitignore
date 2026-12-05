@@ -40,3 +40,6 @@ web/dist
 .claude/
 .vscode/
 CLAUDE.md
+
+# Temporary plans, specs and recovered notes (kept on disk, never committed)
+docs/superpowers/
