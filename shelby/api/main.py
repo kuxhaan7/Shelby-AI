@@ -28,7 +28,7 @@ from .. import paths
 from ..scheduler import TaskScheduler
 from ..skills.registry import SkillRegistry
 from ..webhooks import registry as webhooks
-from ..KushEstates import Estates, db
+from ..KushEstates import Estates, db, seller_tools
 from .estates_routes import router as estates_router
 from .google_login import router as auth_router
 from .rbac import Permission, Role, User, current_user, require, visibilities_for
@@ -83,7 +83,9 @@ async def lifespan(app: FastAPI):
 
 def _open_estates() -> Estates:
     db.run_migrations()  # before Estates.open, which reads the agents table
-    return Estates.open(db.get_engine())
+    estates = Estates.open(db.get_engine())
+    seller_tools.register(estates.sellers)
+    return estates
 
 
 app = FastAPI(

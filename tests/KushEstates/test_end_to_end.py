@@ -110,10 +110,10 @@ def test_a_deal_goes_from_lead_to_contract_through_approvals(client, fake_model,
                                             headers=OWNER).json()}
     assert all(e["detail"]["approval_id"] in approved for e in final["history"][1:])
 
-    # the ledger: one entry per agent run (four), tagged acquisitions and this deal
+    # the ledger: one entry per agent run (four), tagged dodo and this deal
     entries = Ledger(db).entries(datetime.now(timezone.utc).date())
     mine = [e for e in entries if e.deal_id == did]
-    assert len(mine) == 4 and {e.agent for e in mine} == {"acquisitions"}
+    assert len(mine) == 4 and {e.agent for e in mine} == {"dodo"}
     assert client.get("/estates/overview", headers=OWNER).json()["spend_today_usd"] > 0
 
     _refused_for_viewer_and_anonymous(client)

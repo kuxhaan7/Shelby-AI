@@ -8,6 +8,7 @@ import DealDetail from "./pages/DealDetail";
 import Deals from "./pages/Deals";
 import Overview from "./pages/Overview";
 import Placeholder from "./pages/Placeholder";
+import Sellers from "./pages/Sellers";
 import Tasks from "./pages/Tasks";
 
 interface Me {
@@ -48,6 +49,7 @@ export default function App() {
     <Routes>
       <Route element={<Shell email={me.data.email} />}>
         <Route index element={<Overview />} />
+        <Route path="sellers" element={<Sellers />} />
         <Route path="deals" element={<Deals />} />
         <Route path="deals/:id" element={<DealDetail />} />
         <Route path="tasks" element={<Tasks />} />

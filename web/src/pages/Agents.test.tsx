@@ -9,11 +9,11 @@ describe("Agents", () => {
   it("lists definitions read-only", async () => {
     mockApi({
       "GET /estates/agents": {
-        json: [{ name: "acquisitions", role_prompt: "secret prompt", model: null, allowed_tools: ["web_search"], stages: ["lead", "offer"] }],
+        json: [{ name: "dodo", role_prompt: "secret prompt", model: null, allowed_tools: ["web_search"], stages: ["lead", "offer"] }],
       },
     });
     renderAt(<Agents />);
-    expect(await screen.findByText("acquisitions")).toBeInTheDocument();
+    expect(await screen.findByText("dodo")).toBeInTheDocument();
     expect(screen.getByText("Lead, Offer")).toBeInTheDocument();
     expect(screen.getByText("web_search")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();

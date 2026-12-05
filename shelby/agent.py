@@ -20,16 +20,19 @@ from .tools import dispatch, schemas_for
 
 log = logging.getLogger(__name__)
 
-# Ordered fallback chain: primary first, cheapest/fastest last.
-# Override the primary via SHELBY_MODEL; the rest of the chain is fixed.
-_PRIMARY = os.getenv("SHELBY_MODEL", "claude-sonnet-5")
+# Ordered fallback chain: Sonnet 5.5 first, then Sonnet 4.6, then the Haikus.
+# Override the primary via SHELBY_MODEL; the rest of the chain is fixed. Every model here must
+# be in llm.PRICES_PER_MILLION, or a fallback call is recorded as $0 and the spend cap misses it.
+_PRIMARY = os.getenv("SHELBY_MODEL", "claude-sonnet-5-5")
 
 # dict.fromkeys de-duplicates while preserving order (SHELBY_MODEL may already
 # be one of the fallbacks).
 MODEL_CHAIN: list[str] = list(dict.fromkeys([
     _PRIMARY,
+    "claude-sonnet-5-5",
     "claude-sonnet-4-6",
-    "claude-haiku-4-5-20251001",
+    "claude-haiku-5-5",
+    "claude-haiku-4-5",
 ]))
 
 # Only fall back on transient / capacity errors, not on bad-request / auth errors.

@@ -48,7 +48,7 @@ describe("App", () => {
     mockMe("owner", "boss@example.com");
     renderApp();
     const nav = await screen.findByRole("navigation");
-    for (const name of ["Overview", "Deals", "Tasks", "Approvals", "Agents", "Knowledge", "Automations", "Usage & Models", "Memory", "Settings"]) {
+    for (const name of ["Sellers", "Overview", "Deals", "Tasks", "Approvals", "Agents", "Knowledge", "Automations", "Usage & Models", "Memory", "Settings"]) {
       expect(nav).toHaveTextContent(name);
       expect(screen.getByRole("link", { name })).toBeInTheDocument();
     }

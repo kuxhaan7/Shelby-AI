@@ -6,7 +6,9 @@ import type {
   ValidationResult,
   Approval,
   Deal,
+  ContactOutcome,
   Overview,
+  Seller,
   Stage,
   Task,
 } from "./types";
@@ -31,7 +33,10 @@ export const useApprovals = () =>
 export const useAgents = () =>
   useQuery({ queryKey: ["agents"], queryFn: () => api<AgentDefinition[]>("/estates/agents") });
 
-const KEYS = ["deals", "tasks", "approvals", "overview"];
+export const useSellers = () =>
+  useQuery({ queryKey: ["sellers"], queryFn: () => api<Seller[]>("/estates/sellers") });
+
+const KEYS = ["sellers", "deals", "tasks", "approvals", "overview"];
 
 /** Refetches everything the dashboard shows; the Reload button after a conflict uses it. */
 export function useRefreshAll() {
@@ -95,3 +100,30 @@ export const useAsk = () =>
     mutationFn: (content: string) =>
       api<{ reply: string }>("/chat", json("POST", { messages: [{ role: "user", content }] })),
   });
+
+export interface NewSeller {
+  address: string;
+  phone: string;
+  name: string;
+  consent_given_at: string;
+  consent_source: string;
+  ai_calls_ok: boolean;
+}
+
+export const useCreateSeller = () =>
+  useEstatesMutation((body: NewSeller) => api<Seller>("/estates/sellers", json("POST", body)));
+
+export const useLogContact = () =>
+  useEstatesMutation(({ id, ...body }: { id: string; expected_version: number; outcome: ContactOutcome; note: string }) =>
+    api<Seller>(`/estates/sellers/${id}/contacts`, json("POST", body)),
+  );
+
+export const useOptOut = () =>
+  useEstatesMutation(({ id, expected_version }: { id: string; expected_version: number }) =>
+    api<Seller>(`/estates/sellers/${id}/opt-out`, json("POST", { expected_version })),
+  );
+
+export const useSellerToDeal = () =>
+  useEstatesMutation(({ id, expected_version }: { id: string; expected_version: number }) =>
+    api<{ seller: Seller; deal: { id: string } }>(`/estates/sellers/${id}/to-deal`, json("POST", { expected_version })),
+  );

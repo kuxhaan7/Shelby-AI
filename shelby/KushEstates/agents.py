@@ -27,7 +27,8 @@ from shelby.KushEstates.repo import NotFound
 
 log = logging.getLogger(__name__)
 
-SAFE_TOOLS = frozenset({"search_documents", "calculate", "get_current_time", "web_search"})
+# check_seller_contact is read-only: it reports whether the consent gate allows contact and why.
+SAFE_TOOLS = frozenset({"search_documents", "calculate", "get_current_time", "web_search", "check_seller_contact"})
 
 _PROMPTS = Path(__file__).resolve().parent / "prompts"
 
@@ -65,9 +66,9 @@ def _prompt(name: str) -> str:
 
 
 DEFAULT_AGENTS: dict[str, AgentDefinition] = {
-    "acquisitions": with_default_hash(AgentDefinition(
-        name="acquisitions",
-        role_prompt=_prompt("acquisitions"),
+    "dodo": with_default_hash(AgentDefinition(
+        name="dodo",
+        role_prompt=_prompt("dodo"),
         allowed_tools=sorted(SAFE_TOOLS),
         stages=[Stage.LEAD, Stage.ANALYSIS, Stage.OFFER],
     )),

@@ -1,4 +1,4 @@
-"""KushEstates over HTTP: owner-only routes for deals, tasks, approvals, agents and settings.
+"""KushEstates over HTTP: owner-only routes for sellers, deals, tasks, approvals, agents and settings.
 
 A deal's stage changes only through POST /deals/{id}/move (the owner's manual move, reason
 required) or an approval decision; create and PATCH bodies cannot carry a stage. Request bodies
@@ -24,7 +24,7 @@ from ..KushEstates.analysis import AnalysisError, analyze, render
 from ..KushEstates.comps import check_comps
 from ..KushEstates.deals import review_metrics
 from ..KushEstates.geo import GeocodeError, Geocoder, GoogleGeocoder
-from ..KushEstates.models import Comp, ExitType, Numbers, Stage
+from ..KushEstates.models import Comp, ContactOutcome, ExitType, Numbers, Stage, normalize_us_phone
 from ..KushEstates.orchestrator import (
     AgentFailed, AlreadyDecided, ChecksFailed, SpendCapReached, StageHasNoAgent, StaleApproval,
 )
@@ -204,6 +204,48 @@ class DecisionBody(Body):
     override_reason: str | None = None
 
 
+Phone = Annotated[str, Field(min_length=1, max_length=40)]
+
+
+class PhoneBody(Body):
+    """Rejects a number that is not a US phone number, as a 422 on the phone field."""
+
+    @field_validator("phone", check_fields=False)
+    @classmethod
+    def _us_phone(cls, v: str | None) -> str | None:
+        return None if v is None else normalize_us_phone(v)
+
+
+class SellerCreate(PhoneBody):
+    address: str = Field(min_length=1, max_length=300)
+    phone: Phone
+    name: str = Field(default="", max_length=200)
+    consent_given_at: date
+    consent_source: str = Field(min_length=1, max_length=200)
+    ai_calls_ok: bool = True
+
+
+class SellerPatch(PhoneBody):
+    """Contact details only. Consent is recorded once and cannot be changed here."""
+
+    expected_version: int
+    address: str | None = Field(default=None, min_length=1, max_length=300)
+    phone: Phone | None = None
+    name: str | None = Field(default=None, max_length=200)
+
+
+class ContactBody(Body):
+    """A call the owner placed. AI calls are not logged through this route."""
+
+    expected_version: int
+    outcome: ContactOutcome
+    note: str = Field(default="", max_length=2000)
+
+
+class VersionBody(Body):
+    expected_version: int
+
+
 class SettingsBody(EstatesSettings):
     model_config = ConfigDict(extra="forbid")
 
@@ -236,6 +278,64 @@ def overview(est: Est):
         "spend_today_usd": est.ledger.summary(days=1)["today_usd"],
         "review": review_metrics(deals),
     }
+
+
+# ── sellers ──────────────────────────────────────────────────────────────────
+
+@router.get("/sellers")
+def list_sellers(est: Est):
+    return est.sellers.list()
+
+
+@router.post("/sellers", status_code=201)
+def create_seller(body: SellerCreate, est: Est):
+    return est.sellers.create(
+        body.address.strip(), body.phone, name=body.name.strip(), consent_given_at=body.consent_given_at,
+        consent_source=body.consent_source, ai_calls_ok=body.ai_calls_ok,
+    )
+
+
+@router.patch("/sellers/{seller_id}")
+def patch_seller(seller_id: str, body: SellerPatch, est: Est):
+    seller = est.sellers.get(seller_id)
+    _check_version(seller.version, body.expected_version)
+    changes = body.model_dump(exclude_unset=True, exclude={"expected_version"})
+    changes = {k: v.strip() if isinstance(v, str) else v for k, v in changes.items() if v is not None}
+    return est.sellers.update(seller.model_copy(update=changes), body.expected_version)
+
+
+@router.post("/sellers/{seller_id}/contacts")
+def log_seller_contact(seller_id: str, body: ContactBody, est: Est):
+    return est.sellers.log_contact(
+        seller_id, channel="human", outcome=body.outcome, note=body.note, expected_version=body.expected_version,
+    )
+
+
+@router.get("/sellers/{seller_id}/can-contact")
+def can_contact_seller(seller_id: str, est: Est, channel: Literal["human", "ai"] = "ai"):
+    """The consent gate's answer for this seller right now, with every reason when it is no."""
+    d = est.sellers.may_contact(seller_id, channel)
+    return {"allowed": d.allowed, "reasons": list(d.reasons)}
+
+
+@router.post("/sellers/{seller_id}/opt-out")
+def opt_out_seller(seller_id: str, body: VersionBody, est: Est):
+    return est.sellers.opt_out(seller_id, expected_version=body.expected_version)
+
+
+@router.post("/sellers/{seller_id}/to-deal", status_code=201)
+def seller_to_deal(seller_id: str, body: VersionBody, est: Est):
+    """Start a lead deal from the seller's address, name and phone, and link the two."""
+    seller = est.sellers.get(seller_id)
+    _check_version(seller.version, body.expected_version)
+    if seller.deal_id is not None:
+        raise ValueError("this seller is already in the pipeline")
+    deal = est.deals.create(
+        seller.address, seller_name=seller.name, seller_phone=seller.phone,
+        notes=f"From the seller list. Consent {seller.consent.given_at.isoformat()} ({seller.consent.source}).",
+    )
+    linked = est.sellers.link_deal(seller_id, deal.id, expected_version=body.expected_version)
+    return {"seller": linked, "deal": deal}
 
 
 # ── deals ────────────────────────────────────────────────────────────────────

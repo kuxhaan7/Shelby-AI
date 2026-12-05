@@ -45,7 +45,17 @@ def _stage_changes(deal):
     return [e for e in deal.history if e.kind == "stage_change"]
 
 
-def test_the_acquisitions_agent_can_use_web_search_but_not_send_file(estates, fake_model):
+def test_the_dodo_agent_can_use_web_search_but_not_send_file(estates, fake_model):
+    from shelby import tools
+    from shelby.KushEstates import seller_tools
+    seller_tools.register(estates.sellers)      # what the app does when KushEstates opens
+    try:
+        _run_dodo_tool_check(estates, fake_model)
+    finally:
+        tools._external.pop(seller_tools.TOOL_NAME, None)
+
+
+def _run_dodo_tool_check(estates, fake_model):
     deal = _lead(estates)
     fake_model.script += [
         reply("tool_use", tool_use("send_file", {"path": "x.txt"})),
@@ -67,13 +77,13 @@ def test_run_call_script_creates_a_pending_approval_with_no_target_stage(estates
     assert approval.status == "pending"
     assert approval.target_stage is None and approval.from_stage is Stage.LEAD
     assert approval.draft == "Opening: Hi Pat, this is Kushaan."
-    assert approval.agent == "acquisitions" and approval.kind == "call_script"
+    assert approval.agent == "dodo" and approval.kind == "call_script"
     assert estates.approvals.get(approval.id) == approval
     sent = str(fake_model.last.calls[0]["messages"])
     assert ADDRESS in sent and "call_script" in sent and "keep it short" in sent
     rows = estates.ledger.entries(datetime.now(timezone.utc).date())
     assert len(rows) == 1
-    assert (rows[0].agent, rows[0].deal_id) == ("acquisitions", deal.id)
+    assert (rows[0].agent, rows[0].deal_id) == ("dodo", deal.id)
     assert estates.deals.get(deal.id).stage is Stage.LEAD
 
 
@@ -420,7 +430,7 @@ def test_spend_cap_reached_refuses_the_run_with_no_approval(estates, fake_model,
 
 
 def test_the_agent_model_comes_from_settings_when_set(estates, fake_model):
-    estates.settings.put(EstatesSettings(agent_models={"acquisitions": "claude-custom-1"}))
+    estates.settings.put(EstatesSettings(agent_models={"dodo": "claude-custom-1"}))
     deal = _lead(estates)
     _say(fake_model, "Opening.")
     estates.orchestrator.run_stage(deal.id, "call_script")

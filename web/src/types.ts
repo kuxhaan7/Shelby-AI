@@ -178,3 +178,36 @@ export interface ValidationResult {
   comps: { address: string; place: GeoPlace | null; distance_mi: number | null; checks: ValidationCheck[] }[];
   summary: ValidationCheck[];
 }
+
+export type ContactOutcome =
+  | "reached"
+  | "no_answer"
+  | "voicemail"
+  | "call_back"
+  | "not_interested"
+  | "wrong_number"
+  | "do_not_call";
+
+export interface Contact {
+  at: string;
+  channel: "human" | "ai";
+  outcome: ContactOutcome;
+  note: string;
+  actor: string;
+}
+
+export interface Seller {
+  id: string;
+  version: number;
+  workspace: string;
+  address: string;
+  phone: string;
+  name: string;
+  consent: { given_at: string; source: string; ai_calls_ok: boolean; recorded_by: string };
+  opted_out_at: string | null;
+  last_contact_at: string | null;
+  contacts: Contact[];
+  deal_id: string | null;
+  created_at: string;
+  updated_at: string;
+}

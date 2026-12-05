@@ -41,6 +41,10 @@ PRICES_PER_MILLION: dict[str, tuple[float, float]] = {
     "claude-opus-5-5": (4.00, 20.00),
     "claude-opus-5": (5.00, 25.00),
     "claude-haiku-5-5": (0.10, 0.50),
+    # Older models in the agent's fallback chain (shelby/agent.py MODEL_CHAIN).
+    "claude-sonnet-4-6": (3.00, 15.00),
+    "claude-haiku-4-5": (1.00, 5.00),
+    "claude-haiku-4-5-20251001": (1.00, 5.00),  # the dated name the API may report back
 }
 
 litellm.register_model({

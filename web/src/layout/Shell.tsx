@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import AskShelby from "../components/AskShelby";
 
 export const NAV = [
+  { to: "/sellers", label: "Sellers" },
   { to: "/", label: "Overview" },
   { to: "/deals", label: "Deals" },
   { to: "/tasks", label: "Tasks" },

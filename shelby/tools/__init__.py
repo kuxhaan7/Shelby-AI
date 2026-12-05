@@ -54,11 +54,14 @@ assert set(_schema_names) == set(TOOL_PERMISSIONS), "every tool needs an entry i
 _external: dict[str, tuple[dict, Handler, Permission]] = {}
 
 
-def register_external(tool_schema: dict, handler: Handler, permission: Permission) -> None:
+def register_external(
+    tool_schema: dict, handler: Handler, permission: Permission, *, replace: bool = False,
+) -> None:
     """Add a tool found at run time. It must name the permission it needs, and it can never
-    replace a built-in tool or one registered earlier."""
+    replace a built-in tool. It replaces an earlier run-time tool of the same name only with
+    replace=True (for a tool re-registered when its backing store is reopened)."""
     name = tool_schema["name"]
-    if name in _HANDLERS or name in _external:
+    if name in _HANDLERS or (name in _external and not replace):
         raise ValueError(f"tool {name!r} already exists")
     if not isinstance(permission, Permission):
         raise TypeError("an external tool needs a Permission")

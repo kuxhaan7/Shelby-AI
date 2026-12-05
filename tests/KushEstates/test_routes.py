@@ -238,7 +238,7 @@ def test_overview_counts_deals_by_stage_and_pending_approvals(client, fake_model
 
 def test_agents_are_listed(client):
     names = [a["name"] for a in client.get("/estates/agents", headers=OWNER).json()]
-    assert "acquisitions" in names
+    assert "dodo" in names
 
 
 def test_settings_round_trip(client):
@@ -260,7 +260,7 @@ BAD_SETTINGS = [
     {"default_assignment_fee": -1},
     {"repair_ranges": {"light": [60, 10], "medium": [25, 35], "heavy": [40, 60]}},
     {"repair_ranges": {"light": [10, 20], "medium": [25, 35]}},
-    {"agent_models": {"acquisitions": ""}}, {"agent_models": {"acquisitions": "x" * 101}},
+    {"agent_models": {"dodo": ""}}, {"agent_models": {"dodo": "x" * 101}},
     {"agent_models": {"": "m"}},
 ]
 

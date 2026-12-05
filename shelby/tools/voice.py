@@ -12,9 +12,18 @@ from io import BytesIO
 
 log = logging.getLogger(__name__)
 
-# "Adam" — available on ElevenLabs free tier. Override with ELEVENLABS_VOICE_ID.
-DEFAULT_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "pNInz6obpgDQGcFmaJgB")
-DEFAULT_MODEL = os.getenv("ELEVENLABS_MODEL", "eleven_turbo_v2_5")
+
+
+def _setting(name: str, default: str) -> str:
+    """An environment setting, or the default when it is unset, blank, or still the REPLACE_ME
+    placeholder that Terraform puts in every Secret Manager slot nobody has filled in."""
+    value = (os.getenv(name) or "").strip()
+    return default if not value or value == "REPLACE_ME" else value
+
+
+# "Adam" is a premade voice that works on the ElevenLabs free tier. Override with ELEVENLABS_VOICE_ID.
+DEFAULT_VOICE_ID = _setting("ELEVENLABS_VOICE_ID", "pNInz6obpgDQGcFmaJgB")
+DEFAULT_MODEL = _setting("ELEVENLABS_MODEL", "eleven_turbo_v2_5")
 
 # Map browser mime types to a filename ElevenLabs accepts.
 _EXT_BY_MIME = {

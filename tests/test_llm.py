@@ -104,3 +104,17 @@ def test_calls_made_outside_complete_are_counted_and_priced():
 
 def test_an_unpriced_model_is_recorded_as_zero_not_an_error():
     assert llm.record_usage("anthropic/some-unknown-model", 10, 10) == 0.0
+
+
+def test_the_agent_fallback_chain_is_sonnet_then_haiku_and_every_model_is_priced(monkeypatch):
+    # The owner agent prices its calls from PRICES_PER_MILLION; an unpriced fallback records $0
+    # and the daily spend cap would never see it.
+    import importlib
+
+    import shelby.agent as agent
+
+    monkeypatch.delenv("SHELBY_MODEL", raising=False)
+    chain = importlib.reload(agent).MODEL_CHAIN
+    assert chain == ["claude-sonnet-5-5", "claude-sonnet-4-6", "claude-haiku-5-5", "claude-haiku-4-5"]
+    for model in chain:
+        assert llm.PRICES_PER_MILLION.get(model, (0, 0))[0] > 0, model

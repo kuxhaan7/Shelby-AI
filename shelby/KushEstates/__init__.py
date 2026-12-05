@@ -11,6 +11,7 @@ if TYPE_CHECKING:  # the stores import SQLAlchemy tables; keep the package impor
     from shelby.KushEstates.deals import DealStore
     from shelby.KushEstates.ledger import Ledger
     from shelby.KushEstates.orchestrator import Orchestrator
+    from shelby.KushEstates.sellers import SellerStore
     from shelby.KushEstates.settings import SettingsStore
     from shelby.KushEstates.tasks import TaskStore
 
@@ -26,6 +27,7 @@ class Estates:
     agents: "AgentRegistry"
     ledger: "Ledger"
     orchestrator: "Orchestrator"
+    sellers: "SellerStore"
 
     @classmethod
     def open(cls, engine: "Engine") -> "Estates":
@@ -35,6 +37,7 @@ class Estates:
         from shelby.KushEstates.deals import DealStore
         from shelby.KushEstates.ledger import Ledger
         from shelby.KushEstates.orchestrator import Orchestrator
+        from shelby.KushEstates.sellers import SellerStore
         from shelby.KushEstates.settings import SettingsStore
         from shelby.KushEstates.tasks import TaskStore
 
@@ -42,4 +45,4 @@ class Estates:
         settings, agents, ledger = SettingsStore(engine), AgentRegistry(engine), Ledger(engine)
         agents.ensure_defaults()
         orchestrator = Orchestrator(deals, tasks, approvals, settings, agents, ledger)
-        return cls(deals, tasks, approvals, settings, agents, ledger, orchestrator)
+        return cls(deals, tasks, approvals, settings, agents, ledger, orchestrator, SellerStore(engine))
