@@ -39,3 +39,4 @@ web/dist
 # Editor and Claude Code local setup (never commit)
 .claude/
 .vscode/
+CLAUDE.md
