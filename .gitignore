@@ -35,3 +35,7 @@ workspace/
 # Dashboard
 web/node_modules
 web/dist
+
+# Editor and Claude Code local setup (never commit)
+.claude/
+.vscode/
