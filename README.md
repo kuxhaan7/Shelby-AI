@@ -1,8 +1,8 @@
 # Shelby
 
-Shelby is a production AI agent built on the Claude API. It runs as a single deployed service that exposes a web chat interface, backed by tool use, persistent memory, and a LangChain evaluation suite, deployed on Railway.
+Shelby is a production AI agent built on the Claude API. It runs as a single deployed service that exposes a web chat interface, backed by tool use, persistent memory, and a LangChain evaluation suite, deployed on Google Cloud Platform.
 
-Live demo: https://shelby.up.railway.app
+Live demo: https://shelby-default-xa3v4wt7na-uc.a.run.app
 Author: [Kushaan Kaushik](https://github.com/kuxhaan7) ([LinkedIn](https://linkedin.com/in/kushaankaushik))
 
 ## What it does
